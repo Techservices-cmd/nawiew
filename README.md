@@ -1,5 +1,7 @@
 # Nawiew
 
+[![Testy na gałęzi main](https://github.com/Techservices-cmd/nawiew/actions/workflows/testy.yml/badge.svg?branch=main)](https://github.com/Techservices-cmd/nawiew/actions/workflows/testy.yml?query=branch%3Amain)
+
 Sterowanie wentylatorami laptopa Acer Nitro 5 AN515-45 w Ubuntu 26.04. Trzy tryby (Auto, Max, Custom) i CoolBoost, czyli to samo, co w zakładce wentylatorów aplikacji NitroSense pod Windows.
 
 Nawiew to nieoficjalne narzędzie, niezwiązane z firmą Acer.
