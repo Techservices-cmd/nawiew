@@ -86,6 +86,19 @@ def index_at(x: float, n: int, slots: int, box: Box) -> int | None:
     return min(index, n - 1)
 
 
+def nudge(index: int | None, n: int, delta: int) -> int | None:
+    """Move a keyboard-chosen sample by delta, staying inside the data.
+
+    With nothing chosen yet the first press picks the newest sample, so the reader
+    starts at "now" and walks back. None when there is no data at all.
+    """
+    if n <= 0:
+        return None
+    if index is None:
+        return n - 1
+    return min(n - 1, max(0, min(index, n - 1) + delta))
+
+
 def labels_fit(ys: Sequence[float], min_gap: float) -> bool:
     """End labels only when every pair of line ends is at least min_gap apart."""
     ordered = sorted(ys)

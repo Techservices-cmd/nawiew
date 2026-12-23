@@ -28,6 +28,17 @@
 .history-chart {
   background-color: var(--view-bg-color);
   border-radius: 12px;
+  outline: 0 solid transparent;
+  outline-offset: 5px;
+  transition: outline-color 200ms ease-out, outline-width 200ms ease-out,
+              outline-offset 200ms ease-out;
+}
+
+/* The same focus ring libadwaita draws around a focused card */
+.history-chart:focus:focus-visible {
+  outline-color: color-mix(in srgb, var(--accent-color) 50%, transparent);
+  outline-width: 2px;
+  outline-offset: -1px;
 }
 
 /* libadwaita picks a readable red for the light and the dark theme */
@@ -38,4 +49,7 @@
 
 @media (prefers-contrast: more) {
   .chip-name, .rpm, .slider-value { font-weight: 900; }
+  .history-chart:focus:focus-visible {
+    outline-color: color-mix(in srgb, var(--accent-color) 80%, transparent);
+  }
 }

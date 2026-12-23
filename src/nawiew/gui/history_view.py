@@ -56,7 +56,11 @@ def fmt_value(kind: str, value: float | None) -> str:
 
 
 class HistoryChart(Gtk.Widget):
-    """Two lines (CPU, GPU) over the last half hour, one y axis, optional reference line."""
+    """Two lines (CPU, GPU) over the last half hour, one y axis, optional reference line.
+
+    The pointer or the keyboard picks a step: arrows move by one step, Shift with an
+    arrow by a minute, Home and End jump to the ends and Escape hides the crosshair.
+    """
 
     __gtype_name__ = "NawiewHistoryChart"
     __gsignals__ = {"hover": (GObject.SignalFlags.RUN_FIRST, None, (int,))}
@@ -65,7 +69,8 @@ class HistoryChart(Gtk.Widget):
     RIGHT, TOP, BOTTOM = 44, 12, 30
 
     def __init__(self, kind: str, height: int):
-        super().__init__(css_classes=["history-chart"], accessible_role=Gtk.AccessibleRole.IMG)
+        super().__init__(css_classes=["history-chart"], accessible_role=Gtk.AccessibleRole.IMG,
+                         focusable=True, focus_on_click=True)
         self.kind = kind
         self.height = height
         self.data: dict[str, list] = {"cpu": [], "gpu": []}
@@ -74,10 +79,19 @@ class HistoryChart(Gtk.Widget):
         self.reference: tuple[float, str] | None = None
         self.flags: list = []
         self.hover: int | None = None
+        self.pointer_x: float | None = None   # x of a pointer that owns the crosshair
+        self._pointer_at: tuple[int, int] | None = None  # last pointer spot in the window
+        self.by_keyboard = False          # True while a key press emits "hover"
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self._on_motion)
-        motion.connect("leave", lambda *_: self.emit("hover", -1))
+        motion.connect("leave", self._on_leave)
         self.add_controller(motion)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._on_key)
+        self.add_controller(keys)
+        focus = Gtk.EventControllerFocus()
+        focus.connect("leave", lambda *_: self.pointer_x is None and self.emit("hover", -1))
+        self.add_controller(focus)
 
     def do_measure(self, orientation, for_size):
         if orientation == Gtk.Orientation.HORIZONTAL:
@@ -88,6 +102,9 @@ class HistoryChart(Gtk.Widget):
                  reference: tuple[float, str] | None = None, flags: list | None = None) -> None:
         self.data, self.slots, self.step, self.reference = data, slots, step, reference
         self.flags = flags or []
+        n = self._n()
+        if self.hover is not None and self.hover >= n:     # fewer points after a restart
+            self.hover = n - 1 if n else None
         self.queue_draw()
 
     def set_hover(self, index: int | None) -> None:
@@ -129,9 +146,52 @@ class HistoryChart(Gtk.Widget):
                 return marks
         return variants[-1]
 
-    def _on_motion(self, _ctrl, x: float, _y: float) -> None:
-        index = chart.index_at(x, self._n(), self.slots, self._box())
+    def index_under_pointer(self) -> int | None:
+        if self.pointer_x is None:
+            return None
+        return chart.index_at(self.pointer_x, self._n(), self.slots, self._box())
+
+    def _on_motion(self, _ctrl, x: float, y: float) -> None:
+        ok, point = self.compute_point(self.get_root(), Graphene.Point().init(x, y))
+        at = (round(point.x), round(point.y)) if ok else None
+        if self.pointer_x is None and at is not None and at == self._pointer_at:
+            # GTK repeats the last pointer position after every relayout. The pointer
+            # has not moved, so the crosshair stays where the keyboard put it.
+            return
+        self._pointer_at = at
+        self.pointer_x = x
+        index = self.index_under_pointer()
         self.emit("hover", -1 if index is None else index)
+
+    def _on_leave(self, *_args) -> None:
+        self.pointer_x = None
+        self._pointer_at = None
+        self.emit("hover", -1)
+
+    def _on_key(self, _ctrl, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
+        n = self._n()
+        if not n:
+            return False
+        if keyval == Gdk.KEY_Escape:
+            if self.hover is None:
+                return False              # let the dialog close
+            target = -1
+        elif keyval in (Gdk.KEY_Home, Gdk.KEY_KP_Home):
+            target = 0
+        elif keyval in (Gdk.KEY_End, Gdk.KEY_KP_End):
+            target = n - 1
+        elif keyval in (Gdk.KEY_Left, Gdk.KEY_KP_Left, Gdk.KEY_Right, Gdk.KEY_KP_Right):
+            size = max(1, round(60 / self.step)) if state & Gdk.ModifierType.SHIFT_MASK else 1
+            sign = -1 if keyval in (Gdk.KEY_Left, Gdk.KEY_KP_Left) else 1
+            target = chart.nudge(self.hover, n, sign * size)
+        else:
+            return False
+        self.by_keyboard = True
+        try:
+            self.emit("hover", target)
+        finally:
+            self.by_keyboard = False
+        return True
 
     def _layout(self, text: str, scale: float = 0.85) -> Pango.Layout:
         layout = self.create_pango_layout(text)
@@ -289,7 +349,10 @@ class Section(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.kind = kind
         heading = Gtk.Label(label=title, xalign=0, hexpand=True, css_classes=["heading"])
-        self.when = Gtk.Label(xalign=1, css_classes=["dim-label", "numeric"])
+        # Wrapping keeps a long "5 min temu, bezpiecznik włączony" from widening a narrow window,
+        # which would move the lines under a resting pointer and make the crosshair jump.
+        self.when = Gtk.Label(xalign=1, wrap=True, justify=Gtk.Justification.RIGHT,
+                              css_classes=["dim-label", "numeric"])
         top_row = Gtk.Box(spacing=12)
         top_row.append(heading)
         top_row.append(self.when)
@@ -326,6 +389,10 @@ class Section(Gtk.Box):
         flags = self.chart.flags
         on = i < len(flags) and flags[i] is True
         self.when.set_label(chart.ago((n - 1 - i) * step) + (f", {FAILSAFE_ON}" if on else ""))
+
+    def readout(self) -> str:
+        """What the legend shows now, for a screen reader: "20 min temu: CPU 80°C, GPU 70°C"."""
+        return f"{self.when.get_label()}: " + ", ".join(l.get_label() for l in self.values.values())
 
     def update_summary(self) -> None:
         highs, means = [], []
@@ -439,15 +506,28 @@ class HistoryDialog(Adw.Dialog):
         self.intro.set_visible(True)
         self.stack.set_visible_child_name("charts")
         self.copy_button.set_sensitive(True)
+        # New points move the lines left: keep the crosshair under a resting pointer.
+        pointed = [s.chart for s in (self.temp, self.rpm) if s.chart.pointer_x is not None]
+        if pointed:
+            index = pointed[0].index_under_pointer()
+            for section in (self.temp, self.rpm):
+                section.chart.set_hover(index)
         for section in (self.temp, self.rpm):
             section.update_summary()
             section.show_point(section.chart.hover)
 
-    def _on_hover(self, _chart, index: int) -> None:
+    def _on_hover(self, source: HistoryChart, index: int) -> None:
         index = None if index < 0 else index
         for section in (self.temp, self.rpm):
             section.chart.set_hover(index)
             section.show_point(index)
+        if source.by_keyboard:
+            # The last input wins: a resting pointer takes over again only when it moves.
+            for section in (self.temp, self.rpm):
+                section.chart.pointer_x = None
+            if index is not None:
+                section = self.temp if source is self.temp.chart else self.rpm
+                source.announce(section.readout(), Gtk.AccessibleAnnouncementPriority.MEDIUM)
 
     def _copy(self, _button) -> None:
         if self.snapshot is None:

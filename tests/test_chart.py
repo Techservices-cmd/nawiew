@@ -66,6 +66,15 @@ class GeometryTests(unittest.TestCase):
         self.assertIsNone(chart.index_at(10.0, n=3, slots=5, box=BOX))   # outside the plot
         self.assertIsNone(chart.index_at(100.0, n=0, slots=5, box=BOX))
 
+    def test_keyboard_nudge(self):
+        self.assertEqual(chart.nudge(None, n=10, delta=-1), 9)    # first press: newest
+        self.assertEqual(chart.nudge(None, n=10, delta=12), 9)
+        self.assertEqual(chart.nudge(5, n=10, delta=-1), 4)
+        self.assertEqual(chart.nudge(5, n=10, delta=12), 9)       # stops at the newest
+        self.assertEqual(chart.nudge(3, n=10, delta=-12), 0)      # stops at the oldest
+        self.assertEqual(chart.nudge(9, n=4, delta=-1), 2)        # fewer points after a restart
+        self.assertIsNone(chart.nudge(None, n=0, delta=-1))
+
     def test_x_of_an_index_matches_the_lines(self):
         self.assertEqual(chart.x_of(1, n=3, slots=5, box=BOX), 115.0)
 

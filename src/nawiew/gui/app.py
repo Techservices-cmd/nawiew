@@ -223,6 +223,13 @@ class NawiewApp(Adw.Application):
                              ("Zamknij okno", "<Control>w"), ("Zakończ", "<Control>q")):
             section.add(Adw.ShortcutsItem.new(title, accel))
         dialog.add(section)
+        charts = Adw.ShortcutsSection(title="Wykresy historii")
+        for title, accel in (("Poprzedni albo następny krok (5 s)", "Left Right"),
+                             ("O minutę wstecz albo naprzód", "<Shift>Left <Shift>Right"),
+                             ("Początek albo koniec", "Home End"),
+                             ("Schowaj kursor", "Escape")):
+            charts.add(Adw.ShortcutsItem.new(title, accel))
+        dialog.add(charts)
         dialog.present(self.window)
 
     def _show_about(self, *_):
