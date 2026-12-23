@@ -13,6 +13,19 @@ Nawiew to nieoficjalne narzędzie, niezwiązane z firmą Acer.
 
 ## Instalacja
 
+### Pobranie
+
+Gotowe wydania są na stronie [Releases](https://github.com/Techservices-cmd/nawiew/releases/latest). Do instalacji z instalatorem pobierz archiwum z kodem i rozpakuj je:
+
+```bash
+wget -O nawiew-1.0.1.tar.gz https://github.com/Techservices-cmd/nawiew/archive/refs/tags/v1.0.1.tar.gz
+tar xzf nawiew-1.0.1.tar.gz && cd nawiew-1.0.1
+```
+
+To samo archiwum znajdziesz na stronie wydania jako „Source code (tar.gz)”. Polecenia dotyczą wydania 1.0.1. Jeśli pobierasz nowsze, podmień w nich numer wersji.
+
+### Instalator
+
 Najpierw sprawdź, co instalator wykrył. To polecenie niczego nie zmienia i nie wymaga sudo:
 
 ```bash
@@ -36,6 +49,25 @@ Instalator po kolei:
 
 Opcje: `--tak` odpowiada „tak” na wszystkie pytania, `--bez-testu` pomija test wentylatorów.
 
+### Sama paczka .deb
+
+Bez instalatora możesz pobrać z wydania samą paczkę i zainstalować ją przez apt:
+
+```bash
+wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.1/nawiew_1.0.1_all.deb
+sudo apt install ./nawiew_1.0.1_all.deb
+```
+
+Paczka instaluje usługę, aplikację i polecenie `nawiew`, ale nie zmienia ustawień `acer_wmi`. Bez tego usługa nie znajdzie sterownika, a wentylatorami dalej steruje firmware. Na AN515-45 włączysz sterowanie tak:
+
+```bash
+echo "options acer_wmi force_caps=6182" | sudo tee /etc/modprobe.d/nawiew-acer-wmi.conf
+```
+
+Potem uruchom laptop ponownie. Wartość 6182 pasuje do AN515-45. Na innym modelu użyj instalatora, bo on ją wylicza. Polecenie `sudo apt purge nawiew` usuwa paczkę razem z tym plikiem.
+
+Sumy kontrolne SHA-256 obu paczek są w opisie wydania. Sprawdzisz je poleceniem `sha256sum nawiew*.deb`.
+
 ### Moduł DKMS
 
 ```bash
@@ -52,6 +84,15 @@ Przy włączonym Secure Boot jądro załaduje moduł dopiero wtedy, gdy zatwierd
 4. Po starcie systemu uruchom jeszcze raz `sudo ./install.sh --dkms`. Instalator załaduje moduł i usunie konfigurację `acer_wmi`, żeby wentylatorami sterował jeden sterownik.
 
 Do czasu zatwierdzenia klucza wentylatorami steruje `acer_wmi` albo firmware w trybie Auto.
+
+Bez instalatora pobierz z wydania paczkę `nawiew-dkms` i zainstaluj ją razem z nagłówkami jądra:
+
+```bash
+wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.1/nawiew-dkms_1.0.1_all.deb
+sudo apt install dkms linux-headers-$(uname -r) ./nawiew-dkms_1.0.1_all.deb
+```
+
+Przy włączonym Secure Boot zarejestruj klucz sam poleceniem `sudo mokutil --import /var/lib/shim-signed/mok/MOK.der` (jeśli tego pliku nie ma, podaj `/var/lib/dkms/mok.pub`), a potem wykonaj kroki 2 i 3 z listy wyżej.
 
 ## Tryby
 

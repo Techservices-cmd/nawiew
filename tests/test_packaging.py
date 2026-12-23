@@ -1,6 +1,7 @@
 """Shell scripts and packages: nawiew-restore, install.sh helpers, build-deb.sh."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -252,6 +253,23 @@ exit "${{FAKE_APT_STATUS:-0}}"
                     continue
                 with self.subTest(script=script.name, line=number):
                     self.assertIn("apt-get -y -q -o Dpkg::Use-Pty=0", code)
+
+
+class ReadmeVersionTest(unittest.TestCase):
+    """README names release files and URLs; a version bump must update all of them."""
+
+    PATTERNS = (
+        r"nawiew(?:-dkms)?_(\d+\.\d+\.\d+)_all\.deb",
+        r"nawiew-(\d+\.\d+\.\d+)(?:\.tar\.gz|\b)",
+        r"/v(\d+\.\d+\.\d+)\b",
+        r"wydania (\d+\.\d+\.\d+)",
+    )
+
+    def test_release_references_match_the_program_version(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        found = [m.group(1) for pattern in self.PATTERNS for m in re.finditer(pattern, text)]
+        self.assertGreaterEqual(len(found), 8)
+        self.assertEqual(set(found), {VERSION})
 
 
 @unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb not available")
