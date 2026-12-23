@@ -136,12 +136,15 @@ Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstal
 |---|---|
 | Ctrl+1, Ctrl+2, Ctrl+3 | tryb Auto, Max, Custom |
 | Ctrl+B | włącz lub wyłącz CoolBoost |
+| Ctrl+H | historia temperatur i obrotów |
 | Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost, działanie w tle) |
 | Ctrl+? | lista skrótów |
 | Ctrl+W | zamknij okno (w trybie w tle: schowaj) |
 | Ctrl+Q | zakończ |
 
 Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wyłącza animacje, gdy system ma je wyłączone.
+
+Przycisk z zegarem albo Ctrl+H otwiera historię: wykres temperatur CPU i GPU oraz osobny wykres obrotów z ostatnich 30 minut, ze średnimi z 5 sekund. Na wykresie temperatur przerywana linia pokazuje próg bezpiecznika. Po najechaniu kursorem oba wykresy pokazują wartości z tej samej chwili. Przycisk kopiowania w nagłówku zapisuje dane do schowka jako CSV z polskim przecinkiem dziesiętnym, gotowe do wklejenia w arkusz. Historię zbiera usługa, więc obejmuje też czas, gdy okno było zamknięte. Ginie przy restarcie usługi albo komputera, a przerwa w danych (na przykład uśpienie laptopa) zostaje na wykresie pustym miejscem.
 
 Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Bezpiecznik działa w usłudze także wtedy, gdy okno jest zamknięte, ale powiadomienie pokazuje tylko działająca aplikacja.
 

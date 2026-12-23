@@ -91,6 +91,7 @@ class NawiewApp(Adw.Application):
         self.set_accels_for_action("win.mode::max", ["<Control>2"])
         self.set_accels_for_action("win.mode::custom", ["<Control>3"])
         self.set_accels_for_action("win.coolboost", ["<Control>b"])
+        self.set_accels_for_action("win.history", ["<Control>h"])
         self.set_accels_for_action("window.close", ["<Control>w"])
         self.conn.start()
 
@@ -216,6 +217,7 @@ class NawiewApp(Adw.Application):
         for title, accel in (("Tryb Auto", "<Control>1"), ("Tryb Max", "<Control>2"),
                              ("Tryb Custom", "<Control>3"),
                              ("Włącz lub wyłącz CoolBoost", "<Control>b"),
+                             ("Historia temperatur", "<Control>h"),
                              ("Ustawienia", "<Control>comma"),
                              ("Skróty klawiszowe", "<Control>question"),
                              ("Zamknij okno", "<Control>w"), ("Zakończ", "<Control>q")):

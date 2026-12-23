@@ -10,6 +10,7 @@ from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
 from .alerts import failsafe_change  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .gauge import Gauge, Rotor  # noqa: E402
+from .history_view import HistoryDialog  # noqa: E402
 
 MODE_HINTS = {
     "auto": "Obroty dobiera firmware laptopa, tak jak po wyjęciu z pudełka.",
@@ -66,6 +67,7 @@ class NawiewWindow(Adw.ApplicationWindow):
         self._pending_custom = False
         self._pending_boost: bool | None = None
         self._slider_source = 0
+        self._history: HistoryDialog | None = None
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -77,6 +79,9 @@ class NawiewWindow(Adw.ApplicationWindow):
         menu.append("Zakończ", "app.quit")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                        tooltip_text="Menu główne", primary=True))
+        header.pack_end(Gtk.Button(icon_name="document-open-recent-symbolic",
+                                   tooltip_text="Historia temperatur (Ctrl+H)",
+                                   action_name="win.history"))
         view.add_top_bar(header)
 
         self.offline_banner = Adw.Banner(button_label="Połącz ponownie")
@@ -200,6 +205,16 @@ class NawiewWindow(Adw.ApplicationWindow):
         boost = Gio.SimpleAction.new("coolboost", None)
         boost.connect("activate", self._toggle_boost_action)
         self.add_action(boost)
+        history = Gio.SimpleAction.new("history", None)
+        history.connect("activate", self._show_history)
+        self.add_action(history)
+
+    def _show_history(self, *_):
+        if self._history is not None:
+            return
+        self._history = HistoryDialog(self.conn)
+        self._history.connect("closed", lambda *_: setattr(self, "_history", None))
+        self._history.present(self)
 
     def _toggle_boost_action(self, *_):
         if self.boost_row.get_sensitive() and self.modes.get_active_name() == "auto":

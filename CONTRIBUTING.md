@@ -32,7 +32,7 @@ cd nawiew
 python3 -m unittest discover -s . -p 'test_*.py'
 ```
 
-Testy paczek uruchamiają się, gdy w systemie jest `dpkg-deb`. Do okna aplikacji potrzebujesz PyGObject, GTK 4 i libadwaita 1.6 lub nowszej. W Ubuntu instalujesz je poleceniem `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`.
+Testy paczek uruchamiają się, gdy w systemie jest `dpkg-deb`. Do okna aplikacji potrzebujesz PyGObject, GTK 4 i libadwaita 1.8 lub nowszej. W Ubuntu instalujesz je poleceniem `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`.
 
 Bez laptopa możesz uruchomić usługę i okno na symulatorze. Polecenia są w README, w sekcji [Dla programistów](README.md#dla-programistów).
 

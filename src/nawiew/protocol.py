@@ -7,7 +7,7 @@ from . import state
 DEFAULT_SOCKET = "/run/nawiew/nawiew.sock"
 MAX_MESSAGE = 4096
 
-READ_COMMANDS = {"status", "subscribe"}
+READ_COMMANDS = {"status", "subscribe", "history"}
 WRITE_COMMANDS = {"set_mode", "set_custom", "set_coolboost", "set_settings"}
 
 

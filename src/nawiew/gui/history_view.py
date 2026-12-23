@@ -1,0 +1,414 @@
+"""History dialog: the last half hour of temperatures and fan speeds, drawn with GtkSnapshot."""
+
+import time
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gsk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gsk, Gtk, Pango  # noqa: E402
+
+from . import chart  # noqa: E402
+from .gauge import rgba  # noqa: E402
+
+# Categorical slots 1 and 2 of the validated chart palette, light and dark steps.
+SERIES = (
+    ("cpu", "CPU", {False: "#257de0", True: "#338ced"}),
+    ("gpu", "GPU", {False: "#f47230", True: "#e76624"}),
+)
+SURFACE = {False: "#ffffff", True: "#1d1d20"}      # var(--view-bg-color) behind the plot
+GRID = {False: "#e7e7e7", True: "#303034"}
+AXIS = {False: "#c2c2c2", True: "#4a4a50"}
+REFRESH_SECONDS = 5
+MARKS_MIN = (30, 20, 10, 0)
+TIME_LABELS = (
+    ("30 min temu", "20 min temu", "10 min temu", "teraz"),
+    ("30 min", "20 min", "10 min", "teraz"),
+)
+
+
+def _with_alpha(color: Gdk.RGBA, alpha: float) -> Gdk.RGBA:
+    out = color.copy()
+    out.alpha = color.alpha * alpha
+    return out
+
+
+def _circle(snapshot: Gtk.Snapshot, x: float, y: float, r: float, color: Gdk.RGBA) -> None:
+    builder = Gsk.PathBuilder.new()
+    builder.add_circle(Graphene.Point().init(x, y), r)
+    snapshot.append_fill(builder.to_path(), Gsk.FillRule.WINDING, color)
+
+
+def fmt_value(kind: str, value: float | None) -> str:
+    if value is None:
+        return "brak"
+    return f"{round(value)}°C" if kind == "temp" else f"{chart.thousands(value)} obr./min"
+
+
+class HistoryChart(Gtk.Widget):
+    """Two lines (CPU, GPU) over the last half hour, one y axis, optional reference line."""
+
+    __gtype_name__ = "NawiewHistoryChart"
+    __gsignals__ = {"hover": (GObject.SignalFlags.RUN_FIRST, None, (int,))}
+
+    LEFT = {"temp": 54, "rpm": 54}      # same left edge: both time axes line up
+    RIGHT, TOP, BOTTOM = 44, 12, 30
+
+    def __init__(self, kind: str, height: int):
+        super().__init__(css_classes=["history-chart"], accessible_role=Gtk.AccessibleRole.IMG)
+        self.kind = kind
+        self.height = height
+        self.data: dict[str, list] = {"cpu": [], "gpu": []}
+        self.slots = 360
+        self.step = 5
+        self.reference: tuple[float, str] | None = None
+        self.hover: int | None = None
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self._on_motion)
+        motion.connect("leave", lambda *_: self.emit("hover", -1))
+        self.add_controller(motion)
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 240, 600, -1, -1
+        return self.height, self.height, -1, -1
+
+    def set_data(self, data: dict[str, list], slots: int, step: float,
+                 reference: tuple[float, str] | None = None) -> None:
+        self.data, self.slots, self.step, self.reference = data, slots, step, reference
+        self.queue_draw()
+
+    def set_hover(self, index: int | None) -> None:
+        if index != self.hover:
+            self.hover = index
+            self.queue_draw()
+
+    def _n(self) -> int:
+        return max(len(v) for v in self.data.values())
+
+    def _box(self) -> chart.Box:
+        left = self.LEFT[self.kind]
+        return (left, self.TOP, max(1, self.get_width() - left - self.RIGHT),
+                max(1, self.get_height() - self.TOP - self.BOTTOM))
+
+    def _range(self) -> tuple[float, float, list[float]]:
+        series = list(self.data.values())
+        if self.kind == "temp":
+            # 5 degrees above the failsafe line leave room for its label
+            include = (self.reference[0] + 5,) if self.reference else ()
+            return chart.axis(series, (10, 20, 50), 20, include=include)
+        return chart.axis(series, (500, 1000, 2000, 5000), 1000, floor=0)
+
+    def _time_marks(self, box: chart.Box) -> list[tuple[str, float, str]]:
+        """(text, x, align) for the time axis; shorter words, then fewer, when narrow."""
+        left, _top, width, _height = box
+        xs = [left + width * (self.slots - 1 - m * 60 / self.step) / max(1, self.slots - 1)
+              for m in MARKS_MIN]
+        aligns = ["left", "center", "center", "right"]
+        full = [list(zip(words, xs, aligns)) for words in TIME_LABELS]
+        variants = full + [[marks[0], marks[-1]] for marks in full]
+        for marks in variants:
+            spans = []
+            for text, x, align in marks:
+                w = self._layout(text).get_pixel_size()[0]
+                start = {"left": x, "center": x - w / 2, "right": x - w}[align]
+                spans.append((start, start + w))
+            if chart.spans_fit(spans, 12):
+                return marks
+        return variants[-1]
+
+    def _on_motion(self, _ctrl, x: float, _y: float) -> None:
+        index = chart.index_at(x, self._n(), self.slots, self._box())
+        self.emit("hover", -1 if index is None else index)
+
+    def _layout(self, text: str, scale: float = 0.85) -> Pango.Layout:
+        layout = self.create_pango_layout(text)
+        desc = self.get_pango_context().get_font_description().copy()
+        desc.set_size(int(desc.get_size() * scale))
+        layout.set_font_description(desc)
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_font_features_new("tnum"))
+        layout.set_attributes(attrs)
+        return layout
+
+    def _text(self, snapshot, text: str, x: float, y: float, color: Gdk.RGBA,
+              align: str = "left", valign: str = "middle",
+              knockout: Gdk.RGBA | None = None) -> tuple[float, float]:
+        layout = self._layout(text)
+        w, h = (v / Pango.SCALE for v in layout.get_size())
+        x = {"left": x, "right": x - w, "center": x - w / 2}[align]
+        x = min(max(0.0, x), self.get_width() - w)
+        y = {"middle": y - h / 2, "top": y, "bottom": y - h}[valign]
+        if knockout is not None:          # keeps the text legible over gridlines and data
+            snapshot.append_color(knockout, Graphene.Rect().init(x - 4, y, w + 8, h))
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(x, y))
+        snapshot.append_layout(layout, color)
+        snapshot.restore()
+        return w, h
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        style = Adw.StyleManager.get_default()
+        dark, strong = style.get_dark(), style.get_high_contrast()
+        ink = self.get_color()
+        ink2 = _with_alpha(ink, 0.72 if strong else 0.62)
+        grid = rgba(AXIS[dark] if strong else GRID[dark])
+        axis = rgba(AXIS[dark])
+        surface = rgba(SURFACE[dark])
+        box = left, top, width, height = self._box()
+        lo, hi, tick_values = self._range()
+
+        for value in tick_values:
+            y = round(top + height * (1 - (value - lo) / (hi - lo)))
+            color = axis if value == lo else grid
+            snapshot.append_color(color, Graphene.Rect().init(left, y - 0.5, width, 1))
+            label = f"{round(value)}" if self.kind == "temp" else chart.thousands(value)
+            self._text(snapshot, label, left - 8, y, ink2, align="right")
+
+        n = self._n()
+        for text, x, align in self._time_marks(box):
+            self._text(snapshot, text, x, top + height + 6, ink2, align=align, valign="top")
+
+        if self.reference is not None and lo <= self.reference[0] <= hi:
+            value, label = self.reference
+            y = top + height * (1 - (value - lo) / (hi - lo))
+            builder = Gsk.PathBuilder.new()
+            builder.move_to(left, y)
+            builder.line_to(left + width, y)
+            stroke = Gsk.Stroke.new(1.5)
+            stroke.set_dash([6, 4])
+            snapshot.append_stroke(builder.to_path(), stroke, ink2)
+            label_h = self._layout(label).get_pixel_size()[1]
+            if y - label_h - 3 >= 0:
+                self._text(snapshot, label, left + 8, y - 3, ink2, valign="bottom",
+                           knockout=surface)
+            else:
+                self._text(snapshot, label, left + 8, y + 3, ink2, valign="top",
+                           knockout=surface)
+
+        ends: list[tuple[float, float, str]] = []
+        for key, name, colors in SERIES:
+            values = self.data.get(key) or []
+            color = rgba(colors[dark])
+            stroke = Gsk.Stroke.new(2)
+            stroke.set_line_cap(Gsk.LineCap.ROUND)
+            stroke.set_line_join(Gsk.LineJoin.ROUND)
+            for run in chart.polylines(values, self.slots, lo, hi, box):
+                if len(run) == 1:
+                    _circle(snapshot, *run[0], 2.5, color)
+                    continue
+                builder = Gsk.PathBuilder.new()
+                builder.move_to(*run[0])
+                for x, y in run[1:]:
+                    builder.line_to(x, y)
+                snapshot.append_stroke(builder.to_path(), stroke, color)
+            end = chart.point(values, len(values) - 1, self.slots, lo, hi, box)
+            if end is not None:
+                ends.append((*end, name))
+                _circle(snapshot, *end, 6, surface)
+                _circle(snapshot, *end, 4, color)
+
+        label_h = self._layout("CPU").get_pixel_size()[1]
+        if chart.labels_fit([y for _x, y, _name in ends], label_h):
+            for x, y, name in ends:
+                self._text(snapshot, name, x + 9, y, ink)
+
+        if self.hover is not None and n:
+            x = chart.x_of(self.hover, n, self.slots, box)
+            snapshot.append_color(axis, Graphene.Rect().init(round(x) - 0.5, top, 1, height))
+            for key, _name, colors in SERIES:
+                p = chart.point(self.data.get(key) or [], self.hover, self.slots, lo, hi, box)
+                if p is not None:
+                    _circle(snapshot, *p, 6, surface)
+                    _circle(snapshot, *p, 4, rgba(colors[dark]))
+
+
+class LineKey(Gtk.Widget):
+    """A short stroke in the series colour: the legend mirrors the line mark."""
+
+    __gtype_name__ = "NawiewLineKey"
+
+    def __init__(self, colors: dict[bool, str]):
+        super().__init__(valign=Gtk.Align.CENTER)
+        self.colors = colors
+
+    def do_measure(self, orientation, for_size):
+        size = 16 if orientation == Gtk.Orientation.HORIZONTAL else 4
+        return size, size, -1, -1
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        color = rgba(self.colors[Adw.StyleManager.get_default().get_dark()])
+        builder = Gsk.PathBuilder.new()
+        builder.move_to(1.5, 2)
+        builder.line_to(14.5, 2)
+        stroke = Gsk.Stroke.new(3)
+        stroke.set_line_cap(Gsk.LineCap.ROUND)
+        snapshot.append_stroke(builder.to_path(), stroke, color)
+
+
+class Section(Gtk.Box):
+    """Heading, legend with the value under the pointer, the chart and a summary."""
+
+    def __init__(self, title: str, kind: str, height: int):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.kind = kind
+        heading = Gtk.Label(label=title, xalign=0, hexpand=True, css_classes=["heading"])
+        self.when = Gtk.Label(xalign=1, css_classes=["dim-label", "numeric"])
+        top_row = Gtk.Box(spacing=12)
+        top_row.append(heading)
+        top_row.append(self.when)
+        legend = Adw.WrapBox(child_spacing=18, line_spacing=4)
+        self.values: dict[str, Gtk.Label] = {}
+        self.names = {key: name for key, name, _colors in SERIES}
+        for key, name, colors in SERIES:
+            item = Gtk.Box(spacing=6)
+            item.append(LineKey(colors))
+            label = Gtk.Label(css_classes=["numeric"])
+            item.append(label)
+            legend.append(item)
+            self.values[key] = label
+        self.chart = HistoryChart(kind, height)
+        self.summary = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label", "caption"])
+        for w in (top_row, legend, self.chart, self.summary):
+            self.append(w)
+        self.chart.update_property([Gtk.AccessibleProperty.LABEL], [title])
+
+    def show_point(self, index: int | None) -> None:
+        data, step = self.chart.data, self.chart.step
+        n = max(len(v) for v in data.values())
+        if n == 0:
+            return
+        i = n - 1 if index is None else min(index, n - 1)
+        for key, label in self.values.items():
+            values = data.get(key) or []
+            value = values[i] if i < len(values) else None
+            label.set_label(f"{self.names[key]} {fmt_value(self.kind, value)}")
+        self.when.set_label(chart.ago((n - 1 - i) * step))
+
+    def update_summary(self) -> None:
+        highs, means = [], []
+        for key, name, _colors in SERIES:
+            result = chart.stats(self.chart.data.get(key) or [])
+            if result is None:
+                continue
+            _latest, high, mean = result
+            highs.append(f"{name} {fmt_value(self.kind, high)}")
+            means.append(f"{name} {fmt_value(self.kind, mean)}")
+        text = (f"Najwyżej: {', '.join(highs)}. Średnio: {', '.join(means)}."
+                if highs else "")
+        self.summary.set_label(text)
+        self.chart.update_property([Gtk.AccessibleProperty.DESCRIPTION], [text])
+
+
+class HistoryDialog(Adw.Dialog):
+    def __init__(self, connection):
+        super().__init__(title="Historia", content_width=680, content_height=660)
+        self.conn = connection
+        self.snapshot: dict | None = None
+        self.fetched_at = 0.0
+        self._timer = 0
+
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        self.copy_button = Gtk.Button(icon_name="edit-copy-symbolic",
+                                      tooltip_text="Skopiuj dane jako CSV", sensitive=False)
+        self.copy_button.connect("clicked", self._copy)
+        header.pack_start(self.copy_button)
+        view.add_top_bar(header)
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                       margin_top=12, margin_bottom=24, margin_start=18, margin_end=18)
+        self.intro = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        self.temp = Section("Temperatura", "temp", 210)
+        self.rpm = Section("Obroty wentylatorów", "rpm", 170)
+        for section in (self.temp, self.rpm):
+            section.chart.connect("hover", self._on_hover)
+        charts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=28)
+        charts.append(self.temp)
+        charts.append(self.rpm)
+
+        self.message = Adw.StatusPage(icon_name="document-open-recent-symbolic")
+        self.stack = Gtk.Stack(vhomogeneous=False)
+        self.stack.add_named(charts, "charts")
+        self.stack.add_named(self.message, "message")
+        page.append(self.intro)
+        page.append(self.stack)
+
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      propagate_natural_height=True, child=page)
+        self.toasts = Adw.ToastOverlay(child=scroller)
+        view.set_content(self.toasts)
+        self.set_child(view)
+
+        self._show_message("Wczytywanie historii", "")
+        self.connect("closed", self._on_closed)
+        self._refresh()
+        self._timer = GLib.timeout_add_seconds(REFRESH_SECONDS, self._refresh)
+
+    def _on_closed(self, _dialog) -> None:
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+
+    def _refresh(self) -> bool:
+        self.conn.request({"cmd": "history"}, self._on_reply)
+        return GLib.SOURCE_CONTINUE
+
+    def _show_message(self, title: str, text: str) -> None:
+        self.message.set_title(title)
+        self.message.set_description(text)
+        self.intro.set_visible(False)
+        self.stack.set_visible_child_name("message")
+        self.copy_button.set_sensitive(False)
+
+    def _on_reply(self, reply: dict) -> None:
+        if not reply.get("ok"):
+            error = reply.get("error", "")
+            if "nieznane polecenie" in error:
+                self._show_message(
+                    "Usługa nie zbiera jeszcze historii",
+                    "Działa starsza wersja usługi. Uruchom ją ponownie: "
+                    "sudo systemctl restart nawiew")
+            else:
+                self._show_message("Brak historii", error or "Brak połączenia z usługą nawiew.")
+            return
+        snap = reply["history"]
+        if not any(snap[f] for f in ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")):
+            self._show_message("Usługa dopiero zaczęła zbierać dane",
+                               "Pierwsze punkty pojawią się za kilka sekund.")
+            return
+        self.snapshot, self.fetched_at = snap, time.time()
+        failsafe = (reply.get("status") or {}).get("failsafe_temp")
+        reference = (failsafe, f"Bezpiecznik {failsafe}°C") if failsafe else None
+        self.temp.chart.set_data({"cpu": snap["cpu_temp"], "gpu": snap["gpu_temp"]},
+                                 snap["slots"], snap["step"], reference)
+        self.rpm.chart.set_data({"cpu": snap["cpu_rpm"], "gpu": snap["gpu_rpm"]},
+                                snap["slots"], snap["step"])
+        intro = f"Ostatnie 30 minut, średnie z {snap['step']} sekund."
+        if snap["age"] < snap["slots"] * snap["step"]:
+            intro += f" Usługa zbiera dane {chart.since(snap['age'])}."
+        self.intro.set_label(intro)
+        self.intro.set_visible(True)
+        self.stack.set_visible_child_name("charts")
+        self.copy_button.set_sensitive(True)
+        for section in (self.temp, self.rpm):
+            section.update_summary()
+            section.show_point(section.chart.hover)
+
+    def _on_hover(self, _chart, index: int) -> None:
+        index = None if index < 0 else index
+        for section in (self.temp, self.rpm):
+            section.chart.set_hover(index)
+            section.show_point(index)
+
+    def _copy(self, _button) -> None:
+        if self.snapshot is None:
+            return
+        text = chart.to_csv(self.snapshot, self.fetched_at,
+                            lambda t: time.strftime("%H:%M:%S", time.localtime(t)))
+        self.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(text))
+        rows = len(self.snapshot["cpu_temp"])
+        word = chart.plural(rows, "wiersz", "wiersze", "wierszy")
+        self.toasts.add_toast(Adw.Toast(title=f"Skopiowano {rows} {word} danych.", timeout=3))

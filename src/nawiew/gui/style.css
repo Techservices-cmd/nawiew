@@ -24,6 +24,12 @@
   padding-top: 6px;
 }
 
+/* History plots sit on the view surface; history_view.SURFACE mirrors it for the rings. */
+.history-chart {
+  background-color: var(--view-bg-color);
+  border-radius: 12px;
+}
+
 /* libadwaita picks a readable red for the light and the dark theme */
 .failsafe-text {
   color: var(--error-color);

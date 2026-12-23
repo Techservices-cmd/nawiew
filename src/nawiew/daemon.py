@@ -10,12 +10,14 @@ import signal
 import socket
 import struct
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 from . import __version__, hardware, protocol, sdnotify, state
 from .args import new_parser
 from .controller import Controller
+from .history import History
 
 log = logging.getLogger("nawiewd")
 
@@ -54,8 +56,10 @@ def peer_credentials(writer: asyncio.StreamWriter) -> tuple[int, int, int]:
 class Daemon:
     def __init__(self, controller: Controller, socket_path: str | Path,
                  authorize: Authorizer = default_authorize, interval: float = 1.0,
-                 find_backend: Callable[[], hardware.Backend | None] | None = None):
+                 find_backend: Callable[[], hardware.Backend | None] | None = None,
+                 history: History | None = None):
         self.controller = controller
+        self.history = history if history is not None else History()
         self.socket_path = Path(socket_path)
         self.authorize = authorize
         self.interval = interval
@@ -126,6 +130,7 @@ class Daemon:
             except Exception:  # never let the loop die, the watchdog would restart us
                 log.exception("Control loop error")
                 continue
+            self.history.add(status, time.time())
             self._broadcast(status)
             sdnotify.notify("WATCHDOG=1")
 
@@ -208,6 +213,9 @@ class Daemon:
             status = await asyncio.to_thread(c.status)
         if cmd == "subscribe":
             self._subscribers.add(writer)
+        if cmd == "history":
+            return self._reply(req_id, ok=True, status=status,
+                               history=self.history.snapshot(time.time()))
         return self._reply(req_id, ok=True, status=status)
 
     @staticmethod

@@ -1,0 +1,152 @@
+"""Geometry and wording of the history charts. No GTK here, so it is testable.
+
+A chart spans a fixed number of slots (half an hour of 5 s steps). The newest value
+sits at the right edge; shorter histories start further right, gaps break the line.
+`box` is the plot area: (left, top, width, height) in pixels.
+"""
+
+import math
+from collections.abc import Callable, Sequence
+
+Box = tuple[float, float, float, float]
+Values = Sequence[float | None]
+
+
+def axis(series: Sequence[Values], steps: Sequence[float], min_span: float,
+         include: Sequence[float] = (), floor: float | None = None,
+         max_lines: int = 5) -> tuple[float, float, list[float]]:
+    """(low, high, gridlines): both ends on the finest step that gives few gridlines."""
+    values = [v for s in series for v in s if v is not None] + list(include)
+    low = min(values) if values else (floor or 0)
+    high = max(values) if values else low
+    for step in steps:
+        lo = floor if floor is not None else math.floor(low / step) * step
+        hi = math.ceil(high / step) * step
+        if hi - lo < min_span:
+            hi = lo + math.ceil(min_span / step) * step
+        lines = int(round((hi - lo) / step)) + 1
+        if lines <= max_lines:
+            break
+    return lo, hi, [lo + i * step for i in range(lines)]
+
+
+def spans_fit(spans: Sequence[tuple[float, float]], gap: float) -> bool:
+    """Do labels occupying these x spans leave at least `gap` between neighbours?"""
+    ordered = sorted(spans)
+    return all(b[0] - a[1] >= gap for a, b in zip(ordered, ordered[1:]))
+
+
+def x_of(index: int, n: int, slots: int, box: Box) -> float:
+    left, _top, width, _height = box
+    slot = slots - n + index
+    return left + width * slot / max(1, slots - 1)
+
+
+def _y_of(value: float, lo: float, hi: float, box: Box) -> float:
+    _left, top, _width, height = box
+    share = (value - lo) / (hi - lo) if hi > lo else 0.0
+    return top + height * (1 - min(1.0, max(0.0, share)))
+
+
+def polylines(values: Values, slots: int, lo: float, hi: float,
+              box: Box) -> list[list[tuple[float, float]]]:
+    """Runs of consecutive samples as point lists; a gap (None) starts a new run."""
+    lines: list[list[tuple[float, float]]] = []
+    run: list[tuple[float, float]] = []
+    n = len(values)
+    for i, value in enumerate(values):
+        if value is None:
+            if run:
+                lines.append(run)
+            run = []
+            continue
+        run.append((x_of(i, n, slots, box), _y_of(value, lo, hi, box)))
+    if run:
+        lines.append(run)
+    return lines
+
+
+def point(values: Values, index: int, slots: int, lo: float, hi: float,
+          box: Box) -> tuple[float, float] | None:
+    value = values[index] if 0 <= index < len(values) else None
+    if value is None:
+        return None
+    return x_of(index, len(values), slots, box), _y_of(value, lo, hi, box)
+
+
+def index_at(x: float, n: int, slots: int, box: Box) -> int | None:
+    """The sample nearest to pointer position x, or None outside the data."""
+    left, _top, width, _height = box
+    if n == 0 or not left - 4 <= x <= left + width + 4:
+        return None
+    slot = round((x - left) / width * (slots - 1))
+    index = slot - (slots - n)
+    if index < 0:
+        return None
+    return min(index, n - 1)
+
+
+def labels_fit(ys: Sequence[float], min_gap: float) -> bool:
+    """End labels only when every pair of line ends is at least min_gap apart."""
+    ordered = sorted(ys)
+    return all(b - a >= min_gap for a, b in zip(ordered, ordered[1:]))
+
+
+def stats(values: Values) -> tuple[float | None, float, float] | None:
+    """(latest, highest, mean) ignoring gaps; latest is None if the last step is a gap."""
+    present = [v for v in values if v is not None]
+    if not present:
+        return None
+    return values[-1], max(present), sum(present) / len(present)
+
+
+def ago(seconds: float) -> str:
+    seconds = int(round(seconds))
+    if seconds <= 0:
+        return "teraz"
+    minutes, rest = divmod(seconds, 60)
+    if not minutes:
+        return f"{rest} s temu"
+    return f"{minutes} min {rest} s temu" if rest else f"{minutes} min temu"
+
+
+def since(seconds: float) -> str:
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"od {seconds} s"
+    if seconds < 3600:
+        return f"od {seconds // 60} min"
+    return f"od {seconds // 3600} h"
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """Polish plural: 1 wiersz, 2-4 wiersze, 5-21 wierszy, 22-24 wiersze."""
+    if n == 1:
+        return one
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return few
+    return many
+
+
+def thousands(value: float) -> str:
+    return f"{int(round(value)):,}".replace(",", "\u202f")
+
+
+CSV_HEADER = ("czas;temperatura CPU (°C);temperatura GPU (°C);"
+              "obroty CPU (obr./min);obroty GPU (obr./min)")
+
+
+def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
+    """Semicolons and decimal commas, as Polish spreadsheets expect."""
+    def cell(value) -> str:
+        if value is None:
+            return ""
+        return f"{value:.1f}".replace(".", ",") if isinstance(value, float) else str(value)
+
+    fields = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")
+    n = len(snapshot["cpu_temp"])
+    rows = [CSV_HEADER]
+    for i in range(n):
+        t = now - (n - 1 - i) * snapshot["step"]
+        rows.append(";".join([fmt_time(t)] + [cell(snapshot[f][i]) for f in fields]))
+    return "\n".join(rows) + "\n"
