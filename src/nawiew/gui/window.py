@@ -6,6 +6,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
+from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
+from .alerts import failsafe_change  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .gauge import Gauge, Rotor  # noqa: E402
 
@@ -296,7 +298,7 @@ class NawiewWindow(Adw.ApplicationWindow):
         if st and st.get("failsafe_active"):
             self.mode_hint.set_label(
                 f"Bezpiecznik: ponad {st['failsafe_temp']}°C, wentylatory na maksimum "
-                f"do spadku poniżej {st['failsafe_temp'] - 10}°C.")
+                f"do spadku poniżej {st['failsafe_temp'] - FAILSAFE_HYSTERESIS}°C.")
             self.mode_hint.add_css_class("failsafe-text")
             self.mode_hint.remove_css_class("dim-label")
         elif name == "auto" and st and st.get("coolboost_active_engine") == "software":
@@ -312,8 +314,11 @@ class NawiewWindow(Adw.ApplicationWindow):
         self.custom_revealer.set_reveal_child(name == "custom")
 
     def _on_status(self, _conn, status: dict) -> None:
+        change = failsafe_change(self.status, status)
         self.status = status
         self._apply_status(status)
+        if change:
+            self.get_application().notify_failsafe(change, status)
 
     def _apply_status(self, st: dict) -> None:
         self._updating = True

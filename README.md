@@ -142,6 +142,8 @@ Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstal
 
 Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wyłącza animacje, gdy system ma je wyłączone.
 
+Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Po zamknięciu okna powiadomień nie ma, ale bezpiecznik dalej działa w usłudze.
+
 ## Polecenie `nawiew`
 
 ```bash

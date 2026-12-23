@@ -19,6 +19,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import __version__, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
+from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
+from .alerts import failsafe_notice  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
 
@@ -92,8 +94,26 @@ class NawiewApp(Adw.Application):
         self.window.present()
 
     def do_shutdown(self) -> None:
+        self.withdraw_notification("failsafe")
         self.conn.close()
         Adw.Application.do_shutdown(self)
+
+    def notify_failsafe(self, change: str, status: dict) -> None:
+        """Tell the user about a tripped failsafe when the window is in the background.
+
+        A focused window already shows it in the mode hint, so only a hidden or
+        unfocused one gets a desktop notification. Clicking it brings the window back.
+        """
+        if change == "ended":
+            self.withdraw_notification("failsafe")
+            return
+        if self.window is not None and self.window.is_active():
+            return
+        title, body = failsafe_notice(status)
+        notification = Gio.Notification.new(title)
+        notification.set_body(body)
+        notification.set_priority(Gio.NotificationPriority.HIGH)
+        self.send_notification("failsafe", notification)
 
     # ----- dialogs --------------------------------------------------------
 
@@ -109,7 +129,7 @@ class NawiewApp(Adw.Application):
         failsafe = Adw.SpinRow.new_with_range(80, 95, 1)
         failsafe.set_title("Próg temperatury (°C)")
         failsafe.set_subtitle("Powyżej tej wartości oba wentylatory przechodzą na maksimum. "
-                              "Wracają do zwykłej pracy 10°C niżej.")
+                              f"Wracają do zwykłej pracy {FAILSAFE_HYSTERESIS}°C niżej.")
         failsafe.set_value(st["failsafe_temp"] if st else 90)
         safety.add(failsafe)
         page.add(safety)
