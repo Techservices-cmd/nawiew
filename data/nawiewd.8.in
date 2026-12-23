@@ -1,0 +1,98 @@
+.\" SPDX-License-Identifier: GPL-2.0-or-later
+.\" Strona man usługi Nawiew. build-deb.sh wstawia numer wersji w miejsce @VERSION@.
+.\" Left-aligned: the man macros read the AD string in .TH and at every tag.
+.ds AD l
+.TH NAWIEWD 8 "2026-12-24" "Nawiew @VERSION@" "Administracja systemem"
+.nh
+.SH NAZWA
+nawiewd \- usługa sterująca wentylatorami laptopa Acer Nitro 5 AN515\-45
+.SH SKŁADNIA
+.B nawiewd
+.RB [ \-\-socket
+.IR ścieżka ]
+.RB [ \-\-state
+.IR plik ]
+.RB [ \-\-backend
+.BR auto | mock ]
+.RB [ \-\-sysfs\-root
+.IR ścieżka ]
+.RB [ \-\-interval
+.IR sekundy ]
+.RB [ \-\-verbose ]
+.br
+.B nawiewd
+.RB [ \-h | \-\-help | \-\-version ]
+.SH OPIS
+.B nawiewd
+co sekundę czyta temperatury CPU i GPU, ustawia wentylatory według wybranego trybu,
+pilnuje bezpiecznika i zbiera historię z ostatnich 30 minut.
+Ustawienia zapisuje w pliku stanu i przywraca po restarcie.
+Klienci, czyli
+.BR nawiew (1)
+i
+.BR nawiew\-gui (1),
+łączą się z nią przez gniazdo.
+.PP
+Usługę uruchamia systemd
+.RI ( nawiew.service ).
+Po każdym zatrzymaniu, także po awarii, systemd uruchamia
+.IR /usr/lib/nawiew/nawiew\-restore ,
+który oddaje wentylatory firmware i wyłącza CoolBoost, żeby nie zostały na niskich,
+stałych obrotach.
+Komunikaty usługi pokazuje
+.BR "journalctl \-u nawiew" .
+.SH OPCJE
+.TP
+.BI \-\-socket " ścieżka"
+Gniazdo dla klientów, domyślnie
+.IR /run/nawiew/nawiew.sock .
+.TP
+.BI \-\-state " plik"
+Plik z zapisanymi ustawieniami, domyślnie
+.IR /var/lib/nawiew/state.json .
+.TP
+.BR \-\-backend " " auto | mock
+.B auto
+używa prawdziwego sterownika,
+.B mock
+symulatora bez sprzętu.
+.TP
+.BI \-\-sysfs\-root " ścieżka"
+Katalog sysfs, domyślnie
+.IR /sys .
+Służy do testów.
+.TP
+.BI \-\-interval " sekundy"
+Odstęp między cyklami sterowania, domyślnie 1.
+.TP
+.B \-\-verbose
+Więcej komunikatów w dzienniku.
+.TP
+.BR \-h ", " \-\-help
+Pokazuje pomoc i kończy.
+.TP
+.B \-\-version
+Pokazuje wersję i kończy.
+.SH UPRAWNIENIA
+Gniazdo jest dostępne dla wszystkich do odczytu.
+Polecenia zmieniające ustawienia przyjmuje tylko od roota i członków grup
+.BR sudo ,
+.BR admin ,
+.B wheel
+albo
+.BR nawiew .
+.SH PLIKI
+.TP
+.I /run/nawiew/nawiew.sock
+Gniazdo usługi.
+.TP
+.I /var/lib/nawiew/state.json
+Zapisane ustawienia.
+.TP
+.I /usr/lib/systemd/system/nawiew.service
+Jednostka systemd.
+.SH ZOBACZ TEŻ
+.BR nawiew (1),
+.BR nawiew\-gui (1),
+.BR systemctl (1),
+.BR journalctl (1)

@@ -1,5 +1,6 @@
 """Shell scripts and packages: nawiew-restore, install.sh helpers, build-deb.sh."""
 
+import gzip
 import os
 import re
 import shutil
@@ -169,7 +170,9 @@ class ShellSyntaxTest(unittest.TestCase):
         """Project copy rule: no em or en dashes anywhere we ship."""
         paths = [INSTALL, ROOT / "uninstall.sh", RESTORE, ROOT / "data/nawiew.service",
                  ROOT / "data/io.github.nawiew.Nawiew.desktop",
-                 ROOT / "data/io.github.nawiew.Nawiew.metainfo.xml"]
+                 ROOT / "data/io.github.nawiew.Nawiew.metainfo.xml",
+                 ROOT / "data/nawiew.bash-completion"]
+        paths += sorted((ROOT / "data").glob("*.[18].in"))
         paths += sorted((ROOT / "packaging").rglob("*"))
         paths += sorted((ROOT / "src").rglob("*.py"))
         for path in paths:
@@ -365,6 +368,9 @@ class PackageBuildTest(unittest.TestCase):
                      "./usr/share/applications/io.github.nawiew.Nawiew.desktop",
                      "./usr/share/metainfo/io.github.nawiew.Nawiew.metainfo.xml",
                      "./usr/share/icons/hicolor/scalable/apps/io.github.nawiew.Nawiew.svg",
+                     "./usr/share/bash-completion/completions/nawiew",
+                     "./usr/share/man/man1/nawiew.1.gz", "./usr/share/man/man1/nawiew-gui.1.gz",
+                     "./usr/share/man/man8/nawiewd.8.gz",
                      "./usr/share/doc/nawiew/copyright"):
             with self.subTest(path=path):
                 self.assertIn(path, listing)
@@ -372,6 +378,15 @@ class PackageBuildTest(unittest.TestCase):
         self.assertNotIn("/home/", listing)
         for line in listing.splitlines():
             self.assertIn("root/root", line)
+
+    def test_man_pages_carry_the_program_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["dpkg-deb", "-x", str(self.main), tmp], check=True)
+            for page in ("man1/nawiew.1.gz", "man1/nawiew-gui.1.gz", "man8/nawiewd.8.gz"):
+                with self.subTest(page=page):
+                    text = gzip.decompress(Path(tmp, "usr/share/man", page).read_bytes()).decode()
+                    self.assertIn(f'"Nawiew {VERSION}"', text)
+                    self.assertNotIn("@VERSION@", text)
 
     def test_main_package_metadata(self):
         self.assertEqual(self.field(self.main, "Version"), VERSION)

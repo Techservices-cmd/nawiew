@@ -1,0 +1,58 @@
+.\" SPDX-License-Identifier: GPL-2.0-or-later
+.\" Strona man okna Nawiew. build-deb.sh wstawia numer wersji w miejsce @VERSION@.
+.\" Left-aligned: the man macros read the AD string in .TH and at every tag.
+.ds AD l
+.TH NAWIEW\-GUI 1 "2026-12-24" "Nawiew @VERSION@" "Polecenia użytkownika"
+.nh
+.SH NAZWA
+nawiew\-gui \- okno do sterowania wentylatorami laptopa Acer Nitro 5 AN515\-45
+.SH SKŁADNIA
+.B nawiew\-gui
+.RB [ \-\-demo ]
+.RB [ \-\-w\-tle ]
+.RB [ \-\-socket
+.IR ścieżka ]
+.SH OPIS
+.B nawiew\-gui
+to okno aplikacji Nawiew, zwykle otwierane z menu aplikacji.
+Pokazuje temperatury i obroty CPU i GPU, przełącza tryby Auto, Max i Custom,
+włącza CoolBoost i otwiera historię z ostatnich 30 minut (Ctrl+H).
+Ustawienia (Ctrl+,) zmieniają próg bezpiecznika, silnik CoolBoost i działanie w tle.
+Listę skrótów pokazuje Ctrl+?.
+.PP
+W trybie działania w tle aplikacja startuje po zalogowaniu bez okna i wysyła
+powiadomienie, gdy włączy się bezpiecznik.
+Zamknięcie okna wtedy je chowa, a Ctrl+Q kończy aplikację.
+.PP
+Okno rozmawia z usługą
+.BR nawiewd (8),
+tak jak polecenie
+.BR nawiew (1).
+.SH OPCJE
+.TP
+.B \-\-demo
+Symulator zamiast prawdziwego sprzętu: podgląd bez instalacji i bez usługi.
+.TP
+.B \-\-w\-tle
+Start bez okna, tylko z powiadomieniami.
+Tej opcji używa plik autostartu.
+.TP
+.BI \-\-socket " ścieżka"
+Gniazdo usługi, domyślnie
+.IR /run/nawiew/nawiew.sock .
+.TP
+.BR \-h ", " \-\-help
+Pokazuje pomoc i kończy.
+.TP
+.B \-\-version
+Pokazuje wersję i kończy.
+.SH PLIKI
+.TP
+.I ~/.config/autostart/io.github.nawiew.Nawiew.desktop
+Autostart, który tworzy przełącznik działania w tle w ustawieniach
+(albo w katalogu z
+.BR $XDG_CONFIG_HOME ,
+gdy zmienna jest ustawiona).
+.SH ZOBACZ TEŻ
+.BR nawiew (1),
+.BR nawiewd (8)

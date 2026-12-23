@@ -170,6 +170,8 @@ nawiew --json               # stan dla skryptów
 
 Stan może odczytać każdy użytkownik. Zmieniać tryby mogą root i członkowie grup `sudo`, `admin`, `wheel` albo `nawiew`. Instalator proponuje dodanie do grupy `nawiew`, jeśli Twoje konto nie jest w żadnej z nich.
 
+Wszystkie polecenia i opcje opisuje `man nawiew`, a okno i usługę `man nawiew-gui` i `man nawiewd`. W bashu Tab podpowiada polecenia, opcje i wartości, na przykład `on` i `off` po `nawiew coolboost`. Podpowiedzi działają w nowym terminalu po instalacji paczki.
+
 ## Co się dzieje przy awarii
 
 - Po zatrzymaniu usługi, także po awarii, systemd uruchamia `nawiew-restore`. Skrypt w czystym `sh` przełącza wentylatory na Auto i wyłącza CoolBoost.
@@ -260,7 +262,8 @@ src/nawiew/           usługa, CLI i aplikacja (Python, tylko biblioteka standar
   gui/                okno GTK4
 kernel/acer_nitro_fan moduł DKMS
 kernel/patches/       łatka do acer_wmi
-data/                 usługa systemd, nawiew-restore, skrót, ikona i opis AppStream
+data/                 usługa systemd, nawiew-restore, skrót, ikona, opis AppStream,
+                      strony man i podpowiedzi dla basha
 packaging/            budowa paczek .deb
 docs/                 projekt i plan realizacji
 tests/                testy

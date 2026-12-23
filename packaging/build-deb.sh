@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Builds dist/nawiew_<wersja>_all.deb and dist/nawiew-dkms_<wersja>_all.deb.
-# Needs only dpkg-deb and sed, both present on every Ubuntu system.
+# Needs only dpkg-deb, sed and gzip, all present on every Ubuntu system.
 # Does not need root: file ownership in the packages is set to root:root.
 # Writes nothing into the source tree: install.sh runs it as root, and a
 # root-owned file there would stop the user from deleting the folder.
@@ -75,6 +75,13 @@ EOF
     chmod 0644 "$1"
 }
 
+# Man page from data/<name>.in with the version filled in, gzipped as Debian expects.
+write_manpage() {
+    local source="$1" target="$2"
+    sed -e "s/@VERSION@/$VERSION/g" "$source" | gzip -9n > "$target"
+    chmod 0644 "$target"
+}
+
 normalise_modes() {
     find "$1" -type d -exec chmod 0755 {} +
     find "$1" -type f ! -perm -u+x -exec chmod 0644 {} +
@@ -86,7 +93,8 @@ build_nawiew() {
     install -d "$pkg/usr/lib/nawiew" "$pkg/usr/bin" "$pkg/usr/sbin" \
         "$pkg/usr/lib/systemd/system" "$pkg/usr/share/applications" "$pkg/usr/share/metainfo" \
         "$pkg/usr/share/icons/hicolor/scalable/apps" "$pkg/usr/share/doc/nawiew" \
-        "$pkg/usr/share/nawiew/patches"
+        "$pkg/usr/share/nawiew/patches" "$pkg/usr/share/bash-completion/completions" \
+        "$pkg/usr/share/man/man1" "$pkg/usr/share/man/man8"
 
     tar -C "$ROOT/src" --exclude=__pycache__ --exclude='*.pyc' -cf - nawiew \
         | tar -C "$pkg/usr/lib/nawiew" -xf -
@@ -102,6 +110,11 @@ build_nawiew() {
     install -m 0644 "$ROOT/data/icons/hicolor/scalable/apps/io.github.nawiew.Nawiew.svg" \
         "$pkg/usr/share/icons/hicolor/scalable/apps/"
     install -m 0644 "$ROOT"/kernel/patches/*.patch "$pkg/usr/share/nawiew/patches/"
+    install -m 0644 "$ROOT/data/nawiew.bash-completion" \
+        "$pkg/usr/share/bash-completion/completions/nawiew"
+    write_manpage "$ROOT/data/nawiew.1.in" "$pkg/usr/share/man/man1/nawiew.1.gz"
+    write_manpage "$ROOT/data/nawiew-gui.1.in" "$pkg/usr/share/man/man1/nawiew-gui.1.gz"
+    write_manpage "$ROOT/data/nawiewd.8.in" "$pkg/usr/share/man/man8/nawiewd.8.gz"
     [[ -f "$ROOT/README.md" ]] && install -m 0644 "$ROOT/README.md" "$pkg/usr/share/doc/nawiew/"
     write_copyright "$pkg/usr/share/doc/nawiew/copyright"
 

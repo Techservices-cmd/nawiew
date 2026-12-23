@@ -235,7 +235,7 @@ def _interval(text: str) -> float:
     return value
 
 
-def parse_args(argv: list[str]) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     p = new_parser("nawiewd", "Usługa sterująca wentylatorami. Zwykle uruchamia ją systemd.")
     p.add_argument("--socket", default=protocol.DEFAULT_SOCKET, metavar="ŚCIEŻKA",
                    help=f"gniazdo dla klientów (domyślnie {protocol.DEFAULT_SOCKET})")
@@ -250,7 +250,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--verbose", action="store_true", help="więcej komunikatów w dzienniku")
     p.add_argument("--version", action="version", version=f"nawiewd {__version__}",
                    help="pokaż wersję i zakończ")
-    return p.parse_args(argv)
+    return p
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    return build_parser().parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,176 @@
+.\" SPDX-License-Identifier: GPL-2.0-or-later
+.\" Strona man polecenia nawiew. build-deb.sh wstawia numer wersji w miejsce @VERSION@.
+.\" tests/test_docs.py sprawdza, że opisane są wszystkie polecenia i opcje.
+.\" Left-aligned: the man macros read the AD string in .TH and at every tag.
+.ds AD l
+.TH NAWIEW 1 "2026-12-24" "Nawiew @VERSION@" "Polecenia użytkownika"
+.nh
+.SH NAZWA
+nawiew \- sterowanie wentylatorami laptopa Acer Nitro 5 AN515\-45
+.SH SKŁADNIA
+.B nawiew
+.RB [ \-\-json ]
+.RI [ polecenie
+.RI [ argumenty ]]
+.br
+.B nawiew
+.RB [ \-h | \-\-help | \-\-version ]
+.SH OPIS
+.B nawiew
+pokazuje temperatury i obroty wentylatorów CPU i GPU oraz zmienia tryb ich pracy.
+Polecenie rozmawia z usługą
+.BR nawiewd (8)
+przez gniazdo
+.IR /run/nawiew/nawiew.sock ,
+więc działa tylko wtedy, gdy usługa jest uruchomiona.
+Bez polecenia pokazuje stan, tak jak
+.BR "nawiew status" .
+.PP
+To samo, w oknie, potrafi
+.BR nawiew\-gui (1).
+Nawiew to nieoficjalne narzędzie, niezwiązane z firmą Acer.
+.SH POLECENIA
+.TP
+.B status
+Pokazuje sterownik, tryb, temperatury i obroty CPU i GPU, temperaturę obudowy oraz próg i stan bezpiecznika.
+.TP
+.B auto
+Tryb Auto: obrotami steruje firmware laptopa, tak jak po wyjęciu z pudełka.
+.TP
+.B max
+Tryb Max: oba wentylatory na 100%.
+.TP
+.BI "custom " cpu " \fR[\fP" gpu \fR]\fP
+Tryb Custom: stała moc każdego wentylatora w procentach, od 0 do 100.
+Bez drugiej liczby wentylator GPU dostaje tę samą moc co CPU.
+.TP
+.BR "coolboost on" | off
+Włącza albo wyłącza CoolBoost, który w trybie Auto podnosi obroty wcześniej niż
+firmware, gdy temperatura rośnie.
+Ustawienie zostaje zapamiętane, ale działa tylko w trybie Auto.
+.TP
+.BR ustawienia ", " settings
+Zmienia ustawienia usługi.
+Trzeba podać co najmniej jedną z opcji:
+.RS
+.TP
+.BR \-\-bezpiecznik ", " \-\-failsafe " \fIstopnie\fP"
+Próg bezpiecznika w stopniach Celsjusza, od 80 do 95.
+.TP
+.BR \-\-silnik ", " \-\-engine " \fBauto\fP|\fBhardware\fP|\fBsoftware\fP"
+Silnik CoolBoost.
+.B hardware
+włącza funkcję firmware (wymaga modułu DKMS i obsługi w firmware),
+.B software
+liczy obroty w usłudze według krzywej, a
+.B auto
+wybiera silnik sprzętowy, gdy jest dostępny.
+.RE
+.TP
+.B watch
+Podgląd na żywo, odświeżany co sekundę.
+Ctrl+C kończy.
+.TP
+.BR historia ", " history
+Temperatury i obroty z ostatnich 30 minut, ze średnimi z 5 sekund:
+wartości teraz, najwyższe i średnie, przebieg każdej wartości w jednej linii oraz okresy działania
+bezpiecznika.
+Historię zbiera usługa, więc obejmuje też czas bez okna i bez terminala.
+Ginie przy restarcie usługi albo komputera.
+.RS
+.TP
+.B \-\-csv
+Dane w formacie CSV: średniki, przecinek dziesiętny i kolumna
+.I bezpiecznik
+z wartościami
+.B tak
+albo
+.BR nie ,
+gotowe do otwarcia w arkuszu.
+.RE
+.SH OPCJE
+.TP
+.B \-\-json
+Wynik w formacie JSON zamiast tekstu.
+Opcję podaje się przed poleceniem, na przykład
+.BR "nawiew \-\-json historia" .
+Przy
+.B watch
+każdy odczyt to osobna linia JSON.
+.TP
+.BR \-h ", " \-\-help
+Pokazuje pomoc i kończy.
+Po nazwie polecenia pokazuje pomoc tego polecenia, na przykład
+.BR "nawiew custom \-\-help" .
+.TP
+.B \-\-version
+Pokazuje wersję i kończy.
+.SH BEZPIECZNIK
+Bezpiecznik działa w każdym trybie, także w Custom.
+Gdy CPU albo GPU osiągnie próg (domyślnie 90\(deC), usługa ustawia oba wentylatory
+na maksimum i trzyma je tam, aż temperatura spadnie o 10\(deC poniżej progu.
+Gdy przez 5 sekund nie ma żadnego odczytu temperatury, usługa oddaje wentylatory
+firmware.
+.SH UPRAWNIENIA
+Odczyt
+.RB ( status ,
+.BR watch ,
+.BR historia )
+działa dla każdego użytkownika.
+Zmiany
+.RB ( auto ,
+.BR max ,
+.BR custom ,
+.BR coolboost ,
+.BR ustawienia )
+może wprowadzać root oraz członkowie grup
+.BR sudo ,
+.BR admin ,
+.B wheel
+albo
+.BR nawiew .
+.SH KOD WYJŚCIA
+.TP
+.B 0
+Polecenie się udało (także po przerwaniu
+.B watch
+przez Ctrl+C).
+.TP
+.B 1
+Usługa nie odpowiada albo odrzuciła polecenie, na przykład z powodu braku uprawnień.
+Komunikat trafia na standardowe wyjście błędów.
+.TP
+.B 2
+Błędne argumenty.
+.SH PLIKI
+.TP
+.I /run/nawiew/nawiew.sock
+Gniazdo usługi.
+.TP
+.I /var/lib/nawiew/state.json
+Zapamiętane ustawienia: tryb, moc w trybie Custom, CoolBoost, próg bezpiecznika i silnik.
+.SH PRZYKŁADY
+.TP
+.B nawiew
+Stan wentylatorów.
+.TP
+.B nawiew custom 60 70
+CPU na 60%, GPU na 70%.
+.TP
+.B nawiew coolboost on
+CoolBoost w trybie Auto.
+.TP
+.B nawiew ustawienia \-\-bezpiecznik 85
+Bezpiecznik od 85\(deC.
+.TP
+.B nawiew historia \-\-csv > historia.csv
+Ostatnie pół godziny do pliku dla arkusza.
+.TP
+.B nawiew \-\-json status
+Stan w formacie JSON, na przykład dla skryptu.
+.SH ZOBACZ TEŻ
+.BR nawiew\-gui (1),
+.BR nawiewd (8),
+.BR journalctl (1)
+.PP
+Opis projektu: https://github.com/Techservices\-cmd/nawiew

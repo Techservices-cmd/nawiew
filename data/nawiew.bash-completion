@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Tab completion for the nawiew command in bash.
+# Installed as /usr/share/bash-completion/completions/nawiew, where bash-completion
+# loads it the first time Tab is pressed after "nawiew". It uses only plain bash
+# (COMP_WORDS, compgen), so "source" works too, without the bash-completion package.
+# tests/test_docs.py checks that every command and option of the parser is listed here.
+
+_nawiew() {
+    local cur prev cmd word i
+    local -a args=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]:-}"
+    # "--silnik=au": bash splits at "=", so look one word further back.
+    if [[ "$prev" == "=" && $COMP_CWORD -ge 2 ]]; then
+        prev="${COMP_WORDS[COMP_CWORD-2]}"
+    fi
+    [[ "$cur" == "=" ]] && cur=""
+
+    # The first word that is not an option is the command; later ones are its arguments.
+    cmd=""
+    for ((i = 1; i < COMP_CWORD; i++)); do
+        word="${COMP_WORDS[i]}"
+        case "$word" in
+            -*|=) ;;
+            *)
+                if [[ -z "$cmd" ]]; then
+                    cmd="$word"
+                elif [[ "${COMP_WORDS[i-1]}" != --* && "${COMP_WORDS[i-1]}" != "=" ]]; then
+                    args+=("$word")
+                fi
+                ;;
+        esac
+    done
+
+    local words
+    if [[ -z "$cmd" ]]; then
+        if [[ "$cur" == -* ]]; then
+            words="--json --version --help"
+        else
+            words="status auto max custom coolboost ustawienia settings watch historia history"
+        fi
+    else
+        case "$cmd" in
+            custom)
+                # Power of the CPU fan, then of the GPU fan, in percent.
+                if [[ "$cur" == -* ]]; then
+                    words="--help"
+                elif ((${#args[@]} < 2)); then
+                    words="0 10 20 30 40 50 60 70 80 90 100"
+                fi
+                ;;
+            coolboost)
+                if [[ "$cur" == -* ]]; then
+                    words="--help"
+                elif ((${#args[@]} < 1)); then
+                    words="on off"
+                fi
+                ;;
+            ustawienia|settings)
+                case "$prev" in
+                    --silnik|--engine) words="auto hardware software" ;;
+                    --bezpiecznik|--failsafe) words="$(echo {80..95})" ;;
+                    *) words="--bezpiecznik --silnik --failsafe --engine --help" ;;
+                esac
+                ;;
+            historia|history)
+                words="--csv --help"
+                ;;
+            *)
+                words="--help"
+                ;;
+        esac
+    fi
+    COMPREPLY=()
+    [[ -n "$words" ]] && mapfile -t COMPREPLY < <(compgen -W "$words" -- "$cur")
+    return 0
+}
+
+complete -F _nawiew nawiew

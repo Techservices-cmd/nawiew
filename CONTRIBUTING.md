@@ -51,6 +51,7 @@ Poza zakresem projektu są podświetlenie klawiatury, limity ładowania baterii,
 - Każda zmiana zachowania ma test w `tests/`. Testy działają bez sprzętu i bez roota, na symulatorze z `hardware.py`.
 - Funkcje mają adnotacje typów. Komentarze w kodzie i nazwy testów są po angielsku.
 - Teksty widoczne dla użytkownika (okno, polecenie `nawiew`, komunikaty instalatora, README) są po polsku: bez długich myślników, z cudzysłowami „”, nagłówki zwykłym zdaniem, bez wielkich liter w każdym słowie.
+- Nowe polecenie albo opcja trafia też do strony man (`data/*.1.in`, `data/nawiewd.8.in`) i do podpowiedzi dla basha (`data/nawiew.bash-completion`). Pilnuje tego `tests/test_docs.py`.
 - Zmiany w `hardware.py`, `controller.py` albo w module jądra sprawdź na AN515-45: przełącz Auto, Max i Custom i zapisz obroty z `nawiew`. Jeśli nie masz tego laptopa, napisz to w pull requeście.
 
 ## Pull request
