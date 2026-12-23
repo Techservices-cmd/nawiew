@@ -60,8 +60,11 @@ def _plain(value) -> str:
 
 
 def _when(seconds: float) -> str:
-    """Whole minutes past the first minute: the table needs no 5 s precision."""
-    return chart.ago(round(seconds / 60) * 60 if seconds >= 60 else seconds)
+    """Whole minutes past the first minute, rounded down like `chart.since`.
+
+    Rounding to the nearest minute printed "dane od 1 min" next to "2 min temu".
+    """
+    return chart.ago(seconds // 60 * 60 if seconds >= 60 else seconds)
 
 
 def format_history(snap: dict) -> str:
@@ -82,7 +85,7 @@ def format_history(snap: dict) -> str:
             continue
         latest, high, mean = found
         last = max(i for i, v in enumerate(values) if v == high)
-        when = _when((len(values) - 1 - last) * step)
+        when = _when(min((len(values) - 1 - last) * step, snap.get("age", 0)))
         lines.append(f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<13}"
                      f"{_plain(mean):>8}")
 

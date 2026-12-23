@@ -157,7 +157,7 @@ class HistoryFormatTests(unittest.TestCase):
         lines = text.splitlines()
         self.assertEqual(lines[0], "Ostatnie 30 minut, średnie z 5 s. Usługa zbiera dane od 3 min.")
         self.assertEqual(lines[2].split(), ["teraz", "najwyżej", "kiedy", "średnio"])
-        self.assertEqual(lines[3].split(), ["CPU", "°C", "60", "85", "2", "min", "temu", "57"])
+        self.assertEqual(lines[3].split(), ["CPU", "°C", "60", "85", "1", "min", "temu", "57"])
         self.assertEqual(lines[4].split(), ["GPU", "°C", "brak", "40", "5", "s", "temu", "40"])
         self.assertEqual(lines[6].split(), ["GPU", "obr./min", "5", "000", "5", "000", "teraz",
                                             "5", "000"])
@@ -170,6 +170,15 @@ class HistoryFormatTests(unittest.TestCase):
         self.assertTrue(lines[13].strip().startswith("30 min temu"))
         self.assertTrue(lines[13].endswith("teraz"))
         self.assertEqual(lines[13].index("teraz"), 14 + 30 - 5)
+
+    def test_peak_is_never_older_than_the_data(self):
+        # seen on the laptop: 23 steps (110 s) of data, the peak in the first one
+        for age in (110, 106):
+            with self.subTest(age=age):
+                lines = cli.format_history(snapshot(age=age, cpu_temp=[65.0] + [58.0] * 22,
+                                                    gpu_temp=[45.0] * 23)).splitlines()
+                self.assertTrue(lines[0].endswith("Usługa zbiera dane od 1 min."), lines[0])
+                self.assertIn("1 min temu", lines[3])
 
     def test_full_window_omits_the_start(self):
         text = cli.format_history(snapshot(cpu_temp=[50.0] * 360))
