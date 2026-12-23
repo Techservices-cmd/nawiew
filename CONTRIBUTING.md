@@ -4,7 +4,7 @@ Nawiew powstaje i jest testowany na jednym modelu: Acer Nitro 5 AN515-45 z Ubunt
 
 ## Zgłoszenie błędu
 
-Otwórz zgłoszenie w zakładce [Issues](https://github.com/Techservices-cmd/nawiew/issues) i dołącz wynik tych poleceń:
+Otwórz zgłoszenie w zakładce [Issues](https://github.com/Techservices-cmd/nawiew/issues) i wybierz szablon „Błąd”. Formularz poprosi o wynik tych poleceń:
 
 ```bash
 cat /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version
@@ -16,9 +16,9 @@ journalctl -u nawiew -b --no-pager | tail -n 100
 
 Jeśli `journalctl` nic nie pokazuje, dopisz na początku `sudo`. Opisz też, co zrobiłeś, czego się spodziewałeś i co się stało zamiast tego.
 
-Zgłoszenie z innego modelu Nitro przyda się jako informacja, ale Nawiew nie planuje obsługi innych modeli.
+Zgłoszenie z innego modelu Nitro przyda się jako informacja, ale Nawiew nie planuje obsługi innych modeli. Pomysł na nową funkcję zgłoś szablonem „Propozycja”.
 
-Lukę bezpieczeństwa zgłoś bez szczegółów: napisz w zgłoszeniu tylko, że chcesz przekazać informację prywatnie. Usługa `nawiewd` działa jako root, więc opis luki w publicznym zgłoszeniu naraża wszystkich użytkowników.
+Lukę bezpieczeństwa zgłoś bez szczegółów: otwórz puste zgłoszenie, bez szablonu, i napisz tylko, że chcesz przekazać informację prywatnie. Usługa `nawiewd` działa jako root, więc opis luki w publicznym zgłoszeniu naraża wszystkich użytkowników.
 
 ## Przygotowanie
 

@@ -1,0 +1,76 @@
+name: Błąd
+description: Wentylatory, okno albo polecenie nawiew działają inaczej, niż opisuje README.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Zanim wyślesz, zajrzyj do sekcji [„Gdy coś nie działa”](https://github.com/Techservices-cmd/nawiew#gdy-coś-nie-działa) w README. Luki bezpieczeństwa nie opisuj tutaj: zobacz [CONTRIBUTING.md](https://github.com/Techservices-cmd/nawiew/blob/main/CONTRIBUTING.md#zgłoszenie-błędu).
+
+  - type: textarea
+    id: opis
+    attributes:
+      label: Co się stało
+      description: Co zrobiłeś, czego się spodziewałeś i co się stało zamiast tego.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tryb
+    attributes:
+      label: Tryb wentylatorów
+      options:
+        - Auto
+        - Auto z CoolBoost
+        - Max
+        - Custom
+        - Błąd nie zależy od trybu
+    validations:
+      required: true
+
+  - type: dropdown
+    id: instalacja
+    attributes:
+      label: Sposób instalacji
+      options:
+        - Instalator install.sh
+        - Paczka .deb z wydania
+        - Paczka .deb i moduł DKMS
+        - Uruchomione ze źródeł
+    validations:
+      required: true
+
+  - type: textarea
+    id: sprzet
+    attributes:
+      label: Model, BIOS i jądro
+      description: "Wynik poleceń: `cat /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version` i `uname -r`"
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: wersja
+    attributes:
+      label: Wersja Nawiewu
+      description: "Wynik polecenia `nawiew --version`"
+    validations:
+      required: true
+
+  - type: textarea
+    id: stan
+    attributes:
+      label: Stan usługi
+      description: "Wynik polecenia `nawiew --json`. Jeśli polecenie zgłasza błąd, wklej komunikat."
+      render: json
+    validations:
+      required: true
+
+  - type: textarea
+    id: dziennik
+    attributes:
+      label: Dziennik usługi
+      description: "Wynik polecenia `journalctl -u nawiew -b --no-pager | tail -n 100`. Jeśli nic nie pokazuje, dopisz na początku `sudo`."
+      render: text
+    validations:
+      required: false

@@ -1,0 +1,32 @@
+name: Propozycja
+description: Pomysł na nową funkcję albo zmianę działania Nawiewu.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nawiew steruje tylko wentylatorami i tylko w AN515-45. Podświetlenie klawiatury, limity ładowania baterii, profile zasilania i inne modele są poza zakresem projektu. Uzasadnienia znajdziesz w [CONTRIBUTING.md](https://github.com/Techservices-cmd/nawiew/blob/main/CONTRIBUTING.md#zasady-których-projekt-pilnuje).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Czego brakuje
+      description: Co chcesz zrobić, a na co Nawiew teraz nie pozwala?
+    validations:
+      required: true
+
+  - type: textarea
+    id: pomysl
+    attributes:
+      label: Jak to mogłoby działać
+      description: Na przykład co pojawiłoby się w oknie aplikacji albo jakie polecenie `nawiew` by to robiło.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: zakres
+    attributes:
+      label: Zakres
+      options:
+        - label: Propozycja dotyczy wentylatorów AN515-45 i nie wymaga zapisów do rejestrów EC.
+          required: true
