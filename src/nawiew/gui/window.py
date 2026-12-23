@@ -56,7 +56,8 @@ class FanColumn(Gtk.Box):
 class NawiewWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, connection: DaemonConnection):
         super().__init__(application=app, title="Nawiew")
-        self.set_default_size(720, 760)
+        # Custom, the tallest mode, needs about 668 px at this width; Auto 589, Max 535.
+        self.set_default_size(720, 680)
         self.set_size_request(360, 480)
         self.conn = connection
         self.status: dict | None = None
