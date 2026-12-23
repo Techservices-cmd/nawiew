@@ -121,7 +121,8 @@ class CliTests(unittest.TestCase):
         rows = out.splitlines()
         self.assertEqual(rows[0], chart.CSV_HEADER)
         self.assertGreaterEqual(len(rows), 2)
-        self.assertEqual(rows[-1].count(";"), 4)
+        self.assertEqual(rows[-1].count(";"), 5)
+        self.assertIn(rows[-1].rsplit(";", 1)[1], ("tak", "nie"))
         code, out, _ = self.run_cli("--json", "history")
         self.assertEqual(code, 0)
         snap = json.loads(out)
@@ -179,6 +180,13 @@ class HistoryFormatTests(unittest.TestCase):
                                                     gpu_temp=[45.0] * 23)).splitlines()
                 self.assertTrue(lines[0].endswith("Usługa zbiera dane od 1 min."), lines[0])
                 self.assertIn("1 min temu", lines[3])
+
+    def test_failsafe_line(self):
+        flags = [False] * 30 + [True] * 6
+        text = cli.format_history(snapshot(age=180, cpu_temp=[50.0] * 36, failsafe=flags))
+        self.assertIn("\nBezpiecznik włączył się raz, na 30 s. Działa teraz.\n", text)
+        old = cli.format_history(snapshot(age=180, cpu_temp=[50.0] * 36))
+        self.assertNotIn("Bezpiecznik", old)
 
     def test_full_window_omits_the_start(self):
         text = cli.format_history(snapshot(cpu_temp=[50.0] * 360))

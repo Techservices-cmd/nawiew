@@ -11,8 +11,9 @@ from nawiew import protocol
 from nawiew.history import FIELDS, History
 
 
-def status(cpu_temp=50.0, gpu_temp=40.0, cpu_rpm=2000, gpu_rpm=2500) -> dict:
-    return {"cpu": {"temp": cpu_temp, "rpm": cpu_rpm}, "gpu": {"temp": gpu_temp, "rpm": gpu_rpm}}
+def status(cpu_temp=50.0, gpu_temp=40.0, cpu_rpm=2000, gpu_rpm=2500, failsafe=False) -> dict:
+    return {"cpu": {"temp": cpu_temp, "rpm": cpu_rpm}, "gpu": {"temp": gpu_temp, "rpm": gpu_rpm},
+            "failsafe_active": failsafe}
 
 
 class HistoryTests(unittest.TestCase):
@@ -40,6 +41,15 @@ class HistoryTests(unittest.TestCase):
         snap = h.snapshot(1014.5)
         self.assertEqual(snap["cpu_temp"], [2.0, 7.0, 12.0])
         self.assertEqual(snap["age"], 14)
+
+    def test_a_step_without_its_first_tick_yet_is_not_a_gap(self):
+        h = History(step=5, keep=60)
+        h.add(status(cpu_temp=50.0), 1004.0)
+        h.add(status(cpu_temp=52.0), 1004.9)
+        snap = h.snapshot(1005.3)            # 1005-1009 has begun, no reading in it yet
+        self.assertEqual(snap["cpu_temp"], [51.0])
+        h.add(status(cpu_temp=60.0), 1005.5)
+        self.assertEqual(h.snapshot(1005.6)["cpu_temp"], [51.0, 60.0])
 
     def test_missing_steps_become_gaps(self):
         h = History(step=5, keep=60)
@@ -81,6 +91,17 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(snap["cpu_temp"], [60.0])
         self.assertEqual(snap["age"], 1)
 
+    def test_one_second_of_failsafe_marks_the_whole_step(self):
+        h = History(step=5, keep=60)
+        for t in range(1000, 1015):
+            h.add(status(failsafe=t == 1007), float(t))
+        self.assertEqual(h.snapshot(1014.0)["failsafe"], [False, True, False])
+
+    def test_status_without_failsafe_is_a_gap(self):
+        h = History(step=5, keep=60)
+        h.add({"cpu": {"temp": 50.0, "rpm": 2000}}, 1000.0)
+        self.assertEqual(h.snapshot(1000.0)["failsafe"], [None])
+
     def test_values_are_rounded_for_the_wire(self):
         h = History(step=5, keep=60)
         h.add(status(cpu_temp=50.04, cpu_rpm=2000), 1000.0)
@@ -120,6 +141,18 @@ class DaemonHistoryTests(DaemonTestCase):
         values = [v for v in reply["history"]["cpu_temp"] if v is not None]
         self.assertGreaterEqual(len(values), 3)
         self.assertEqual(values[-1], 77.0)
+
+    async def test_history_records_the_failsafe(self):
+        self.daemon.history = History(step=0.05, keep=10)
+        self.mock.temps["cpu"] = 97.0          # above the default 90 degC threshold
+        for _ in range(100):
+            reply = await self.send({"cmd": "history"})
+            if True in reply["history"]["failsafe"]:
+                break
+            await asyncio.sleep(0.05)
+        self.assertTrue(reply["status"]["failsafe_active"])
+        self.assertIn(True, reply["history"]["failsafe"])
+        self.assertTrue(all(isinstance(f, bool) for f in reply["history"]["failsafe"] if f is not None))
 
     async def test_history_needs_no_admin_rights(self):
         self.allow = False

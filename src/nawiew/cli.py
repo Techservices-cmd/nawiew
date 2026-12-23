@@ -88,6 +88,9 @@ def format_history(snap: dict) -> str:
         when = _when(min((len(values) - 1 - last) * step, snap.get("age", 0)))
         lines.append(f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<13}"
                      f"{_plain(mean):>8}")
+    guard = chart.failsafe_summary(snap.get("failsafe") or [], step)
+    if guard:
+        lines += ["", guard]
 
     group = max(1, round(60 / step))
     temp = chart.axis([snap["cpu_temp"], snap["gpu_temp"]], (10, 20, 50), 20)

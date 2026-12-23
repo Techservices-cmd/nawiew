@@ -139,6 +139,47 @@ def since(seconds: float) -> str:
     return f"od {seconds // 3600} h"
 
 
+def duration(seconds: float) -> str:
+    seconds = int(round(seconds))
+    minutes, rest = divmod(seconds, 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min {rest} s" if rest else f"{minutes} min"
+
+
+def episodes(flags: Sequence[bool | None]) -> list[tuple[int, int]]:
+    """(first, last) index of every run of True; a gap or a False ends the run."""
+    runs: list[tuple[int, int]] = []
+    start = None
+    for i, flag in enumerate(flags):
+        if flag is True and start is None:
+            start = i
+        elif flag is not True and start is not None:
+            runs.append((start, i - 1))
+            start = None
+    if start is not None:
+        runs.append((start, len(flags) - 1))
+    return runs
+
+
+def failsafe_summary(flags: Sequence[bool | None], step: float) -> str | None:
+    """One sentence for the summary; None when the service sent no failsafe data."""
+    if all(flag is None for flag in flags):
+        return None
+    runs = episodes(flags)
+    if not runs:
+        return "Bezpiecznik się nie włączał."
+    total = duration(sum(last - first + 1 for first, last in runs) * step)
+    if len(runs) == 1:
+        text = f"Bezpiecznik włączył się raz, na {total}."
+    else:
+        text = f"Bezpiecznik włączył się {len(runs)} razy, łącznie na {total}."
+    last = runs[-1][1]
+    if last == len(flags) - 1:
+        return text + " Działa teraz."
+    return text + f" Ostatni raz działał {ago((len(flags) - 1 - last) * step)}."
+
+
 def plural(n: int, one: str, few: str, many: str) -> str:
     """Polish plural: 1 wiersz, 2-4 wiersze, 5-21 wierszy, 22-24 wiersze."""
     if n == 1:
@@ -153,7 +194,7 @@ def thousands(value: float) -> str:
 
 
 CSV_HEADER = ("czas;temperatura CPU (°C);temperatura GPU (°C);"
-              "obroty CPU (obr./min);obroty GPU (obr./min)")
+              "obroty CPU (obr./min);obroty GPU (obr./min);bezpiecznik")
 
 
 def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
@@ -161,12 +202,17 @@ def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
     def cell(value) -> str:
         if value is None:
             return ""
+        if isinstance(value, bool):
+            return "tak" if value else "nie"
         return f"{value:.1f}".replace(".", ",") if isinstance(value, float) else str(value)
 
     fields = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")
+    flags = snapshot.get("failsafe") or []      # absent from a 1.0.3 service
     n = len(snapshot["cpu_temp"])
     rows = [CSV_HEADER]
     for i in range(n):
         t = now - (n - 1 - i) * snapshot["step"]
-        rows.append(";".join([fmt_time(t)] + [cell(snapshot[f][i]) for f in fields]))
+        flag = flags[i] if i < len(flags) else None
+        rows.append(";".join([fmt_time(t)] + [cell(snapshot[f][i]) for f in fields]
+                             + [cell(flag)]))
     return "\n".join(rows) + "\n"

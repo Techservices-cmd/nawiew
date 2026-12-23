@@ -3,13 +3,15 @@
 nawiewd adds every status it computes; the window asks for a snapshot. Samples are
 averaged over STEP_SECONDS, so half an hour is 360 points per field. Time comes from
 the wall clock: a suspended laptop leaves a gap instead of joining the two ends.
+"failsafe" is True for a step in which the failsafe held the fans at maximum at any
+moment, so even a short episode stays visible.
 """
 
 from collections import deque
 
 STEP_SECONDS = 5
 KEEP_SECONDS = 30 * 60
-FIELDS = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")
+FIELDS = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "failsafe")
 
 
 def _values(status: dict) -> tuple:
@@ -20,6 +22,8 @@ def _values(status: dict) -> tuple:
     for chip in ("cpu", "gpu"):
         fan = status.get(chip) or {}
         out.append(fan.get("rpm"))
+    active = status.get("failsafe_active")
+    out.append(None if active is None else bool(active))
     return tuple(out)
 
 
@@ -56,6 +60,9 @@ class History:
             if not self._counts[i]:
                 out.append(None)
                 continue
+            if field == "failsafe":
+                out.append(self._sums[i] > 0)
+                continue
             mean = self._sums[i] / self._counts[i]
             out.append(round(mean) if field.endswith("_rpm") else round(mean, 1))
         return tuple(out)
@@ -74,6 +81,10 @@ class History:
         rows = dict(self._samples)
         if self._bucket is not None and any(self._counts):
             rows[self._bucket] = self._average()
+        if end not in rows and end - 1 in rows:
+            # A step has just begun and the next tick has not reached it yet. Ending on
+            # it would turn the newest value into a gap about once in five requests.
+            end -= 1
         start = end - self.slots + 1
         present = [b for b in rows if start <= b <= end]
         out: dict = {"step": self.step, "slots": self.slots,

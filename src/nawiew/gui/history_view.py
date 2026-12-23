@@ -21,6 +21,9 @@ SERIES = (
 SURFACE = {False: "#ffffff", True: "#1d1d20"}      # var(--view-bg-color) behind the plot
 GRID = {False: "#e7e7e7", True: "#303034"}
 AXIS = {False: "#c2c2c2", True: "#4a4a50"}
+# Failsafe periods: the reserved "critical" status red, faint enough to keep the lines on top.
+BAND = {False: ("#e01b24", 0.12), True: ("#ff5f5f", 0.20)}
+FAILSAFE_ON = "bezpiecznik włączony"
 REFRESH_SECONDS = 5
 MARKS_MIN = (30, 20, 10, 0)
 TIME_LABELS = (
@@ -39,6 +42,11 @@ def _circle(snapshot: Gtk.Snapshot, x: float, y: float, r: float, color: Gdk.RGB
     builder = Gsk.PathBuilder.new()
     builder.add_circle(Graphene.Point().init(x, y), r)
     snapshot.append_fill(builder.to_path(), Gsk.FillRule.WINDING, color)
+
+
+def band_color(dark: bool) -> Gdk.RGBA:
+    color, alpha = BAND[dark]
+    return _with_alpha(rgba(color), alpha)
 
 
 def fmt_value(kind: str, value: float | None) -> str:
@@ -64,6 +72,7 @@ class HistoryChart(Gtk.Widget):
         self.slots = 360
         self.step = 5
         self.reference: tuple[float, str] | None = None
+        self.flags: list = []
         self.hover: int | None = None
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self._on_motion)
@@ -76,8 +85,9 @@ class HistoryChart(Gtk.Widget):
         return self.height, self.height, -1, -1
 
     def set_data(self, data: dict[str, list], slots: int, step: float,
-                 reference: tuple[float, str] | None = None) -> None:
+                 reference: tuple[float, str] | None = None, flags: list | None = None) -> None:
         self.data, self.slots, self.step, self.reference = data, slots, step, reference
+        self.flags = flags or []
         self.queue_draw()
 
     def set_hover(self, index: int | None) -> None:
@@ -159,6 +169,7 @@ class HistoryChart(Gtk.Widget):
         surface = rgba(SURFACE[dark])
         box = left, top, width, height = self._box()
         lo, hi, tick_values = self._range()
+        n = self._n()
 
         for value in tick_values:
             y = round(top + height * (1 - (value - lo) / (hi - lo)))
@@ -167,7 +178,6 @@ class HistoryChart(Gtk.Widget):
             label = f"{round(value)}" if self.kind == "temp" else chart.thousands(value)
             self._text(snapshot, label, left - 8, y, ink2, align="right")
 
-        n = self._n()
         for text, x, align in self._time_marks(box):
             self._text(snapshot, text, x, top + height + 6, ink2, align=align, valign="top")
 
@@ -187,6 +197,13 @@ class HistoryChart(Gtk.Widget):
             else:
                 self._text(snapshot, label, left + 8, y + 3, ink2, valign="top",
                            knockout=surface)
+
+        # Failsafe periods over the grid and the reference label, under the lines.
+        half = width / max(1, self.slots - 1) / 2
+        for first, last in chart.episodes(self.flags[:n]):
+            x0 = max(left, chart.x_of(first, n, self.slots, box) - half)
+            x1 = min(left + width, chart.x_of(last, n, self.slots, box) + half)
+            snapshot.append_color(band_color(dark), Graphene.Rect().init(x0, top, x1 - x0, height))
 
         ends: list[tuple[float, float, str]] = []
         for key, name, colors in SERIES:
@@ -248,6 +265,23 @@ class LineKey(Gtk.Widget):
         snapshot.append_stroke(builder.to_path(), stroke, color)
 
 
+class BandKey(Gtk.Widget):
+    """A swatch in the colour of the failsafe periods."""
+
+    __gtype_name__ = "NawiewBandKey"
+
+    def __init__(self):
+        super().__init__(valign=Gtk.Align.CENTER)
+
+    def do_measure(self, orientation, for_size):
+        return 14, 14, -1, -1
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        dark = Adw.StyleManager.get_default().get_dark()
+        snapshot.append_color(rgba(SURFACE[dark]), Graphene.Rect().init(0, 0, 14, 14))
+        snapshot.append_color(band_color(dark), Graphene.Rect().init(0, 0, 14, 14))
+
+
 class Section(Gtk.Box):
     """Heading, legend with the value under the pointer, the chart and a summary."""
 
@@ -269,6 +303,10 @@ class Section(Gtk.Box):
             item.append(label)
             legend.append(item)
             self.values[key] = label
+        self.band_key = Gtk.Box(spacing=6, visible=False)
+        self.band_key.append(BandKey())
+        self.band_key.append(Gtk.Label(label=FAILSAFE_ON))
+        legend.append(self.band_key)
         self.chart = HistoryChart(kind, height)
         self.summary = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label", "caption"])
         for w in (top_row, legend, self.chart, self.summary):
@@ -285,7 +323,9 @@ class Section(Gtk.Box):
             values = data.get(key) or []
             value = values[i] if i < len(values) else None
             label.set_label(f"{self.names[key]} {fmt_value(self.kind, value)}")
-        self.when.set_label(chart.ago((n - 1 - i) * step))
+        flags = self.chart.flags
+        on = i < len(flags) and flags[i] is True
+        self.when.set_label(chart.ago((n - 1 - i) * step) + (f", {FAILSAFE_ON}" if on else ""))
 
     def update_summary(self) -> None:
         highs, means = [], []
@@ -298,6 +338,11 @@ class Section(Gtk.Box):
             means.append(f"{name} {fmt_value(self.kind, mean)}")
         text = (f"Najwyżej: {', '.join(highs)}. Średnio: {', '.join(means)}."
                 if highs else "")
+        flags = self.chart.flags
+        self.band_key.set_visible(bool(chart.episodes(flags)))
+        guard = chart.failsafe_summary(flags, self.chart.step) if self.kind == "temp" else None
+        if guard:
+            text = f"{text} {guard}".strip()
         self.summary.set_label(text)
         self.chart.update_property([Gtk.AccessibleProperty.DESCRIPTION], [text])
 
@@ -382,10 +427,11 @@ class HistoryDialog(Adw.Dialog):
         self.snapshot, self.fetched_at = snap, time.time()
         failsafe = (reply.get("status") or {}).get("failsafe_temp")
         reference = (failsafe, f"Bezpiecznik {failsafe}°C") if failsafe else None
+        flags = snap.get("failsafe")           # absent from a 1.0.3 service
         self.temp.chart.set_data({"cpu": snap["cpu_temp"], "gpu": snap["gpu_temp"]},
-                                 snap["slots"], snap["step"], reference)
+                                 snap["slots"], snap["step"], reference, flags)
         self.rpm.chart.set_data({"cpu": snap["cpu_rpm"], "gpu": snap["gpu_rpm"]},
-                                snap["slots"], snap["step"])
+                                snap["slots"], snap["step"], flags=flags)
         intro = f"Ostatnie 30 minut, średnie z {snap['step']} sekund."
         if snap["age"] < snap["slots"] * snap["step"]:
             intro += f" Usługa zbiera dane {chart.since(snap['age'])}."

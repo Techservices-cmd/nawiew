@@ -124,14 +124,42 @@ class WordingTests(unittest.TestCase):
         self.assertEqual(chart.thousands(5769), "5\u202f769")
 
     def test_csv_uses_polish_conventions(self):
-        snap = {"step": 5, "slots": 360, "cpu_temp": [50.5, None], "gpu_temp": [40.0, 41.2],
-                "cpu_rpm": [2000, None], "gpu_rpm": [2500, 2600]}
+        snap = {"step": 5, "slots": 360, "cpu_temp": [50.5, None, 91.0], "gpu_temp": [40.0, 41.2, 70.0],
+                "cpu_rpm": [2000, None, 5000], "gpu_rpm": [2500, 2600, 5769],
+                "failsafe": [False, None, True]}
         text = chart.to_csv(snap, now=1000.0, fmt_time=lambda t: f"T{int(t)}")
         self.assertEqual(text.splitlines(), [
-            "czas;temperatura CPU (°C);temperatura GPU (°C);obroty CPU (obr./min);obroty GPU (obr./min)",
-            "T995;50,5;40,0;2000;2500",
-            "T1000;;41,2;;2600",
+            "czas;temperatura CPU (°C);temperatura GPU (°C);obroty CPU (obr./min);"
+            "obroty GPU (obr./min);bezpiecznik",
+            "T990;50,5;40,0;2000;2500;nie",
+            "T995;;41,2;;2600;",
+            "T1000;91,0;70,0;5000;5769;tak",
         ])
+
+    def test_csv_from_a_service_without_failsafe_data(self):
+        snap = {"step": 5, "slots": 360, "cpu_temp": [50.5], "gpu_temp": [40.0],
+                "cpu_rpm": [2000], "gpu_rpm": [2500]}
+        self.assertEqual(chart.to_csv(snap, 1000.0, str).splitlines()[1], "1000.0;50,5;40,0;2000;2500;")
+
+    def test_failsafe_episodes(self):
+        self.assertEqual(chart.episodes([]), [])
+        self.assertEqual(chart.episodes([False, True, True, None, True, False, True]),
+                         [(1, 2), (4, 4), (6, 6)])
+
+    def test_duration(self):
+        self.assertEqual([chart.duration(s) for s in (5, 60, 80, 600)],
+                         ["5 s", "1 min", "1 min 20 s", "10 min"])
+
+    def test_failsafe_summary(self):
+        self.assertIsNone(chart.failsafe_summary([], 5))
+        self.assertIsNone(chart.failsafe_summary([None, None], 5))
+        self.assertEqual(chart.failsafe_summary([False, None, False], 5), "Bezpiecznik się nie włączał.")
+        once = [False] * 4 + [True] * 24 + [False] * 120
+        self.assertEqual(chart.failsafe_summary(once, 5),
+                         "Bezpiecznik włączył się raz, na 2 min. Ostatni raz działał 10 min temu.")
+        twice_now = [True] * 3 + [False] * 10 + [True] * 2
+        self.assertEqual(chart.failsafe_summary(twice_now, 5),
+                         "Bezpiecznik włączył się 2 razy, łącznie na 25 s. Działa teraz.")
 
     def test_no_dashes(self):
         texts = [chart.ago(s) for s in (0, 5, 60, 750)] + [chart.since(s) for s in (5, 500, 9000)]

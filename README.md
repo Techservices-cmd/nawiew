@@ -144,7 +144,7 @@ Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstal
 
 Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wyłącza animacje, gdy system ma je wyłączone.
 
-Przycisk z zegarem albo Ctrl+H otwiera historię: wykres temperatur CPU i GPU oraz osobny wykres obrotów z ostatnich 30 minut, ze średnimi z 5 sekund. Na wykresie temperatur przerywana linia pokazuje próg bezpiecznika. Po najechaniu kursorem oba wykresy pokazują wartości z tej samej chwili. Przycisk kopiowania w nagłówku zapisuje dane do schowka jako CSV z polskim przecinkiem dziesiętnym, gotowe do wklejenia w arkusz. Historię zbiera usługa, więc obejmuje też czas, gdy okno było zamknięte. Ginie przy restarcie usługi albo komputera, a przerwa w danych (na przykład uśpienie laptopa) zostaje na wykresie pustym miejscem. Z terminala tę samą historię pokazuje `nawiew historia`.
+Przycisk z zegarem albo Ctrl+H otwiera historię: wykres temperatur CPU i GPU oraz osobny wykres obrotów z ostatnich 30 minut, ze średnimi z 5 sekund. Na wykresie temperatur przerywana linia pokazuje próg bezpiecznika, a czerwone pasy na obu wykresach okresy, w których bezpiecznik trzymał wentylatory na maksimum. Pod wykresem temperatur jest zdanie, ile razy się włączył, na jak długo i kiedy ostatnio. Po najechaniu kursorem oba wykresy pokazują wartości z tej samej chwili. Przycisk kopiowania w nagłówku zapisuje dane do schowka jako CSV z polskim przecinkiem dziesiętnym, gotowe do wklejenia w arkusz. Ostatnia kolumna mówi, czy bezpiecznik był wtedy włączony. Historię zbiera usługa, więc obejmuje też czas, gdy okno było zamknięte. Ginie przy restarcie usługi albo komputera, a przerwa w danych (na przykład uśpienie laptopa) zostaje na wykresie pustym miejscem. Z terminala tę samą historię pokazuje `nawiew historia`.
 
 Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Bezpiecznik działa w usłudze także wtedy, gdy okno jest zamknięte, ale powiadomienie pokazuje tylko działająca aplikacja.
 
@@ -163,7 +163,7 @@ nawiew auto
 nawiew coolboost on
 nawiew ustawienia --bezpiecznik 85
 nawiew watch                # podgląd na żywo, Ctrl+C kończy
-nawiew historia             # ostatnie 30 minut: teraz, najwyżej, średnio i przebieg
+nawiew historia             # ostatnie 30 minut: teraz, najwyżej, średnio, bezpiecznik
 nawiew historia --csv > historia.csv
 nawiew --json               # stan dla skryptów
 ```
