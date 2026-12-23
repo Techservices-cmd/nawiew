@@ -74,6 +74,7 @@ class NawiewWindow(Adw.ApplicationWindow):
         menu.append("Ustawienia", "app.preferences")
         menu.append("Skróty klawiszowe", "app.shortcuts")
         menu.append("O aplikacji Nawiew", "app.about")
+        menu.append("Zakończ", "app.quit")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                        tooltip_text="Menu główne", primary=True))
         view.add_top_bar(header)
@@ -100,6 +101,7 @@ class NawiewWindow(Adw.ApplicationWindow):
             self.conn.connect("state-changed", self._on_state_changed),
         ]
         self.connect("destroy", self._on_destroy)
+        self.connect("close-request", self._on_close_request)
         self._set_sensitive(False)
         if self.conn.connected:
             self._on_state_changed(self.conn, True, "")
@@ -202,6 +204,12 @@ class NawiewWindow(Adw.ApplicationWindow):
     def _toggle_boost_action(self, *_):
         if self.boost_row.get_sensitive() and self.modes.get_active_name() == "auto":
             self.boost_row.set_active(not self.boost_row.get_active())
+
+    def _on_close_request(self, _window) -> bool:
+        if self.get_application().keep_in_background():
+            self.set_visible(False)       # keeps watching the failsafe, hidden
+            return True
+        return False
 
     def _on_destroy(self, _window) -> None:
         for handler in self._conn_handlers:

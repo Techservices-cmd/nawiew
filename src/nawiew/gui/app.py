@@ -20,6 +20,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import __version__, diagnostics, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
+from . import autostart  # noqa: E402
 from .alerts import failsafe_notice  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
@@ -55,10 +56,13 @@ def start_demo_service() -> str:
 
 
 class NawiewApp(Adw.Application):
-    def __init__(self, socket_path: str):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+    def __init__(self, socket_path: str, background: bool = False, demo: bool = False):
+        super().__init__(application_id=APP_ID,
+                         flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.conn = DaemonConnection(socket_path)
         self.window: NawiewWindow | None = None
+        self.demo = demo
+        self._start_hidden = background
 
     def do_startup(self) -> None:
         Adw.Application.do_startup(self)
@@ -90,10 +94,29 @@ class NawiewApp(Adw.Application):
         self.set_accels_for_action("window.close", ["<Control>w"])
         self.conn.start()
 
+    def do_command_line(self, command_line: Gio.ApplicationCommandLine) -> int:
+        """Every launch lands here, also one started while Nawiew already runs."""
+        if autostart.BACKGROUND_FLAG in command_line.get_arguments()[1:]:
+            if self.window is not None:
+                return 0          # autostart found Nawiew running: leave its window be
+            self._start_hidden = True
+        self.activate()
+        return 0
+
     def do_activate(self) -> None:
-        if self.window is None:
+        first = self.window is None
+        if first:
             self.window = NawiewWindow(self, self.conn)
+        if first and self._start_hidden:
+            # Started at login: the hidden window watches the failsafe until the user
+            # opens Nawiew or clicks a notification. It keeps the application running.
+            self._start_hidden = False
+            return
         self.window.present()
+
+    def keep_in_background(self) -> bool:
+        """Should closing the window only hide it? Yes while background mode is on."""
+        return not self.demo and autostart.is_enabled()
 
     def do_shutdown(self) -> None:
         self.withdraw_notification("failsafe")
@@ -159,7 +182,33 @@ class NawiewApp(Adw.Application):
             {"cmd": "set_settings", "failsafe_temp": int(row.get_value())}))
         engine.connect("notify::selected", lambda row, _p: send(
             {"cmd": "set_settings", "coolboost_engine": ENGINE_NAMES[row.get_selected()]}))
+
+        alerts = Adw.PreferencesGroup(title="Powiadomienia")
+        background = Adw.SwitchRow(title="Działanie w tle", active=autostart.is_enabled())
+        if autostart.available() and not self.demo:
+            background.set_subtitle(
+                "Po zalogowaniu Nawiew startuje bez okna, a zamknięte okno działa dalej. "
+                "Dzięki temu powiadomienie o bezpieczniku przychodzi zawsze. "
+                "Całkiem zamyka go „Zakończ” w menu.")
+        else:
+            background.set_subtitle("Dostępne w Nawiew zainstalowanym z paczki.")
+            background.set_sensitive(False)
+        background.connect("notify::active", self._on_background_toggled)
+        alerts.add(background)
+        page.add(alerts)
         dialog.present(self.window)
+
+    def _on_background_toggled(self, row, _pspec) -> None:
+        on = row.get_active()
+        if on == autostart.is_enabled():
+            return
+        try:
+            autostart.enable() if on else autostart.disable()
+        except OSError as err:
+            if self.window:
+                self.window._toast(f"Nie udało się zapisać {autostart.autostart_file()}: "
+                                   f"{err.strerror or err}")
+            row.set_active(not on)
 
     def _show_shortcuts(self, *_):
         dialog = Adw.ShortcutsDialog()
@@ -204,14 +253,17 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"gniazdo usługi (domyślnie {protocol.DEFAULT_SOCKET})")
     parser.add_argument("--demo", action="store_true",
                         help="symulator zamiast prawdziwego sprzętu (podgląd bez instalacji)")
+    parser.add_argument(autostart.BACKGROUND_FLAG, dest="background", action="store_true",
+                        help="start bez okna, tylko z powiadomieniami (używa go autostart)")
     parser.add_argument("--version", action="version", version=f"nawiew-gui {__version__}",
                         help="pokaż wersję i zakończ")
     args, rest = parser.parse_known_args(argv[1:])
     logging.basicConfig(level=logging.WARNING)
     GLib.set_application_name("Nawiew")
     socket_path = start_demo_service() if args.demo else args.socket
-    app = NawiewApp(socket_path)
-    return app.run([argv[0], *rest])
+    app = NawiewApp(socket_path, demo=args.demo)
+    flag = [autostart.BACKGROUND_FLAG] if args.background else []
+    return app.run([argv[0], *flag, *rest])
 
 
 if __name__ == "__main__":

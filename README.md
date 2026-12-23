@@ -136,13 +136,16 @@ Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstal
 |---|---|
 | Ctrl+1, Ctrl+2, Ctrl+3 | tryb Auto, Max, Custom |
 | Ctrl+B | włącz lub wyłącz CoolBoost |
-| Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost) |
+| Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost, działanie w tle) |
 | Ctrl+? | lista skrótów |
-| Ctrl+W, Ctrl+Q | zamknij okno, zakończ |
+| Ctrl+W | zamknij okno (w trybie w tle: schowaj) |
+| Ctrl+Q | zakończ |
 
 Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wyłącza animacje, gdy system ma je wyłączone.
 
-Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Po zamknięciu okna powiadomień nie ma, ale bezpiecznik dalej działa w usłudze.
+Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Bezpiecznik działa w usłudze także wtedy, gdy okno jest zamknięte, ale powiadomienie pokazuje tylko działająca aplikacja.
+
+Żeby powiadomienia przychodziły zawsze, włącz w ustawieniach „Działanie w tle”. Nawiew startuje wtedy po zalogowaniu bez okna (`nawiew-gui --w-tle`), a zamknięcie okna tylko je chowa. Całkiem zamyka go „Zakończ” w menu albo Ctrl+Q. Działający w tle Nawiew zajmuje około 70 MB pamięci. Ustawienie to plik `~/.config/autostart/io.github.nawiew.Nawiew.desktop`. Wyłączenie przełącznika go usuwa, a po odinstalowaniu paczki system go pomija.
 
 W menu, w „O aplikacji Nawiew”, jest przycisk „Zgłoś błąd” i strona „Rozwiązywanie problemów”. Ta druga zbiera do skopiowania dane, o które pyta zgłoszenie błędu: wersję, model, BIOS, jądro i stan usługi.
 
