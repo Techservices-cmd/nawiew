@@ -55,7 +55,7 @@ Poza zakresem projektu są podświetlenie klawiatury, limity ładowania baterii,
 
 1. Utwórz gałąź od `main`. Jeden pull request to jedna sprawa.
 2. Opis commita po polsku. Pierwszy wiersz krótko mówi, co się zmienia, na przykład `README: zrzut ekranu aplikacji`. Dalej napisz, dlaczego.
-3. W opisie pull requesta podaj, co się zmienia, dlaczego i jak to sprawdziłeś.
+3. Wypełnij szablon pull requesta (co się zmienia, dlaczego i jak to sprawdzić) i przejdź jego listę kontrolną.
 4. GitHub uruchamia testy na Pythonie 3.12 i 3.14. Pull request trafia do `main`, gdy oba przebiegi przejdą.
 
 ## Nowa wersja
