@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Zanim wyślesz, zajrzyj do sekcji [„Gdy coś nie działa”](https://github.com/Techservices-cmd/nawiew#gdy-coś-nie-działa) w README. Luki bezpieczeństwa nie opisuj tutaj: zobacz [CONTRIBUTING.md](https://github.com/Techservices-cmd/nawiew/blob/main/CONTRIBUTING.md#zgłoszenie-błędu).
+        Zanim wyślesz, zajrzyj do sekcji [„Gdy coś nie działa”](https://github.com/Techservices-cmd/nawiew#gdy-coś-nie-działa) w README. Luki bezpieczeństwa nie opisuj tutaj, zgłoś ją [prywatnie](https://github.com/Techservices-cmd/nawiew/security/advisories/new).
 
   - type: textarea
     id: opis

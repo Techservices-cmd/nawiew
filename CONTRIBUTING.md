@@ -20,7 +20,7 @@ Jeśli `journalctl` nic nie pokazuje, dopisz na początku `sudo`. Opisz też, co
 
 Zgłoszenie z innego modelu Nitro przyda się jako informacja, ale Nawiew nie planuje obsługi innych modeli. Pomysł na nową funkcję zgłoś szablonem „Propozycja”.
 
-Lukę bezpieczeństwa zgłoś bez szczegółów: otwórz puste zgłoszenie, bez szablonu, i napisz tylko, że chcesz przekazać informację prywatnie. Usługa `nawiewd` działa jako root, więc opis luki w publicznym zgłoszeniu naraża wszystkich użytkowników.
+Lukę bezpieczeństwa zgłoś prywatnie, nie w Issues. Jak to zrobić, opisuje [SECURITY.md](SECURITY.md).
 
 ## Przygotowanie
 

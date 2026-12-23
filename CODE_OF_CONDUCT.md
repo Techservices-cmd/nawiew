@@ -21,7 +21,7 @@ Te zasady obowiązują w zgłoszeniach, pull requestach, komentarzach i wszędzi
 
 ## Jak zgłosić naruszenie
 
-Komentarz, który łamie te zasady, zgłoś opcją „Report content” w menu z trzema kropkami przy komentarzu. Jeśli wolisz porozmawiać z opiekunem projektu, otwórz puste zgłoszenie bez szczegółów i poproś o kontakt.
+Komentarz, który łamie te zasady, zgłoś opcją „Report content” w menu z trzema kropkami przy komentarzu. Jeśli wolisz porozmawiać z opiekunem projektu, otwórz puste zgłoszenie bez szczegółów i poproś o kontakt. Formularz z [SECURITY.md](SECURITY.md) służy tylko do luk bezpieczeństwa.
 
 ## Co może zrobić opiekun
 

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Luka bezpieczeństwa
-    url: https://github.com/Techservices-cmd/nawiew/blob/main/CONTRIBUTING.md#zgłoszenie-błędu
-    about: Nie opisuj luki publicznie. Zobacz, jak ją zgłosić bez szczegółów.
+    url: https://github.com/Techservices-cmd/nawiew/security/advisories/new
+    about: Zgłoś ją prywatnie. Zobaczy ją tylko opiekun projektu.
