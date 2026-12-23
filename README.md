@@ -215,4 +215,4 @@ Dokładny opis interfejsu WMI, architektury i decyzji jest w `docs/projekt.md`.
 
 ## Licencja
 
-GPL-2.0-or-later. Moduł jądra musi być na licencji GPL, więc cały projekt ma tę samą.
+GPL-2.0-or-later. Moduł jądra musi być na licencji GPL, więc cały projekt ma tę samą. Pełny tekst licencji jest w pliku [LICENSE](LICENSE).
