@@ -224,7 +224,7 @@ Wyślij ją dopiero po sprawdzeniu na laptopie, że Auto, Max i Custom działaj�
 ## Dla programistów
 
 ```bash
-python3 -m unittest discover -s . -p 'test_*.py'    # 65 testów, bez sprzętu i bez roota
+python3 -m unittest discover -s . -p 'test_*.py'    # testy, bez sprzętu i bez roota
 ./bin/nawiew-gui --demo                             # okno na symulatorze
 ./packaging/build-deb.sh                            # paczki .deb w dist/
 make -C kernel/acer_nitro_fan                       # moduł dla bieżącego jądra
@@ -254,7 +254,7 @@ docs/                 projekt i plan realizacji
 tests/                testy
 ```
 
-Dokładny opis interfejsu WMI, architektury i decyzji jest w `docs/projekt.md`.
+Dokładny opis interfejsu WMI, architektury i decyzji jest w `docs/projekt.md`. Jak zgłosić błąd albo wysłać poprawkę, opisuje [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Źródła
 
