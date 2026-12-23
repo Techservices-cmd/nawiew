@@ -72,6 +72,18 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.4" date="2026-12-24">
+      <description>
+        <p>Bezpiecznik w historii, wykresy z klawiatury i strony man. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.3.</p>
+        <ul>
+          <li>Okresy działania bezpiecznika jako czerwone pasy na wykresach historii, z podsumowaniem: ile razy, na jak długo i kiedy ostatnio</li>
+          <li>To samo podsumowanie w poleceniu „nawiew historia” i nowa kolumna „bezpiecznik” w CSV</li>
+          <li>Wykresy historii obsługiwane klawiaturą i odczytywane przez czytnik ekranu</li>
+          <li>Strony man nawiew, nawiew-gui i nawiewd oraz podpowiedzi Tab w bashu</li>
+          <li>Poprawki: kursor na wykresie zostaje pod myszą po odświeżeniu, a najnowszy punkt historii nie znika na początku każdego kroku</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-23">
       <description>
         <p>Historia temperatur i działanie w tle. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.2.</p>
