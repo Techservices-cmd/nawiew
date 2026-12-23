@@ -1,0 +1,19 @@
+Package: nawiew-dkms
+Version: @VERSION@
+Section: kernel
+Priority: optional
+Architecture: all
+Installed-Size: @SIZE@
+Depends: dkms (>= 3), kmod
+Recommends: nawiew (>= @VERSION@), linux-headers-generic | linux-headers
+Maintainer: Projekt Nawiew <nawiew@localhost>
+Description: moduł jądra acer_nitro_fan dla Acer Nitro AN515-45 (DKMS)
+ Sterownik platformy, który przez WMI firmware udostępnia temperatury,
+ obroty i sterowanie wentylatorami (hwmon: pwm1-2, pwm1-2_enable) oraz
+ sprzętowy CoolBoost, jeśli firmware go obsługuje. Przy wyładowaniu,
+ wyłączeniu i uśpieniu przywraca tryb Auto.
+ .
+ Przy włączonym Secure Boot moduł wymaga zarejestrowania klucza DKMS
+ w MOK. Instalator Nawiew (install.sh --dkms) przeprowadza przez ten krok.
+ .
+ Nieoficjalne narzędzie, niezwiązane z firmą Acer.

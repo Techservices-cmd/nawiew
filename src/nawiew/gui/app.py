@@ -1,0 +1,188 @@
+"""nawiew-gui: the desktop application."""
+
+import asyncio
+import atexit
+import logging
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+from .. import __version__, protocol  # noqa: E402
+from ..args import new_parser  # noqa: E402
+from .connection import DaemonConnection  # noqa: E402
+from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
+
+APP_ID = "io.github.nawiew.Nawiew"
+HERE = Path(__file__).resolve().parent
+
+
+def start_demo_service() -> str:
+    """Run a simulated nawiewd in a background thread and return its socket."""
+    from .. import state
+    from ..controller import Controller
+    from ..daemon import Daemon
+    from ..hardware import MockBackend
+
+    tmpdir = tempfile.mkdtemp(prefix="nawiew-demo-")
+    atexit.register(shutil.rmtree, tmpdir, True)
+    sock = os.path.join(tmpdir, "nawiew.sock")
+    controller = Controller(MockBackend(), state.Settings(), None)
+
+    def run() -> None:
+        daemon = Daemon(controller, sock, lambda *_: True)
+        asyncio.run(daemon.run())
+
+    threading.Thread(target=run, name="demo-service", daemon=True).start()
+    for _ in range(200):
+        if os.path.exists(sock):
+            break
+        time.sleep(0.01)
+    return sock
+
+
+class NawiewApp(Adw.Application):
+    def __init__(self, socket_path: str):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.conn = DaemonConnection(socket_path)
+        self.window: NawiewWindow | None = None
+
+    def do_startup(self) -> None:
+        Adw.Application.do_startup(self)
+        display = Gdk.Display.get_default()
+        css = Gtk.CssProvider()
+        css.load_from_path(str(HERE / "style.css"))
+        Gtk.StyleContext.add_provider_for_display(
+            display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        icons = HERE.parent.parent.parent / "data" / "icons"   # source tree only
+        if icons.is_dir():
+            Gtk.IconTheme.get_for_display(display).add_search_path(str(icons))
+        Gtk.Window.set_default_icon_name(APP_ID)
+
+        for name, callback, accels in (
+            ("preferences", self._show_preferences, ["<Control>comma"]),
+            ("shortcuts", self._show_shortcuts, ["<Control>question"]),
+            ("about", self._show_about, []),
+            ("quit", lambda *_: self.quit(), ["<Control>q"]),
+        ):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", callback)
+            self.add_action(action)
+            if accels:
+                self.set_accels_for_action(f"app.{name}", accels)
+        self.set_accels_for_action("win.mode::auto", ["<Control>1"])
+        self.set_accels_for_action("win.mode::max", ["<Control>2"])
+        self.set_accels_for_action("win.mode::custom", ["<Control>3"])
+        self.set_accels_for_action("win.coolboost", ["<Control>b"])
+        self.set_accels_for_action("window.close", ["<Control>w"])
+        self.conn.start()
+
+    def do_activate(self) -> None:
+        if self.window is None:
+            self.window = NawiewWindow(self, self.conn)
+        self.window.present()
+
+    def do_shutdown(self) -> None:
+        self.conn.close()
+        Adw.Application.do_shutdown(self)
+
+    # ----- dialogs --------------------------------------------------------
+
+    def _show_preferences(self, *_):
+        st = self.window.status if self.window else None
+        dialog = Adw.PreferencesDialog(title="Ustawienia")
+        page = Adw.PreferencesPage()
+        dialog.add(page)
+
+        safety = Adw.PreferencesGroup(
+            title="Bezpiecznik",
+            description="Działa w każdym trybie, także w Custom.")
+        failsafe = Adw.SpinRow.new_with_range(80, 95, 1)
+        failsafe.set_title("Próg temperatury (°C)")
+        failsafe.set_subtitle("Powyżej tej wartości oba wentylatory przechodzą na maksimum. "
+                              "Wracają do zwykłej pracy 10°C niżej.")
+        failsafe.set_value(st["failsafe_temp"] if st else 90)
+        safety.add(failsafe)
+        page.add(safety)
+
+        boost = Adw.PreferencesGroup(title="CoolBoost")
+        engine = Adw.ComboRow(title="Sposób działania")
+        engine.set_model(Gtk.StringList.new(
+            ["Automatycznie", "Sprzętowy (firmware)", "Programowy (Nawiew)"]))
+        hw = bool(st and st.get("hw_coolboost_available"))
+        engine.set_subtitle(
+            "Sprzętowy jest dostępny w tym sterowniku." if hw else
+            "Sprzętowy wymaga modułu acer_nitro_fan (install.sh --dkms). Bez niego działa programowy.")
+        current = st.get("coolboost_engine", "auto") if st else "auto"
+        engine.set_selected(ENGINE_NAMES.index(current) if current in ENGINE_NAMES else 0)
+        boost.add(engine)
+        page.add(boost)
+
+        def send(req: dict) -> None:
+            def done(reply: dict) -> None:
+                if not reply.get("ok") and self.window:
+                    self.window._toast(reply.get("error", "Nie udało się zapisać ustawień."))
+            self.conn.request(req, done)
+
+        failsafe.connect("notify::value", lambda row, _p: send(
+            {"cmd": "set_settings", "failsafe_temp": int(row.get_value())}))
+        engine.connect("notify::selected", lambda row, _p: send(
+            {"cmd": "set_settings", "coolboost_engine": ENGINE_NAMES[row.get_selected()]}))
+        dialog.present(self.window)
+
+    def _show_shortcuts(self, *_):
+        dialog = Adw.ShortcutsDialog()
+        section = Adw.ShortcutsSection(title="Nawiew")
+        for title, accel in (("Tryb Auto", "<Control>1"), ("Tryb Max", "<Control>2"),
+                             ("Tryb Custom", "<Control>3"),
+                             ("Włącz lub wyłącz CoolBoost", "<Control>b"),
+                             ("Ustawienia", "<Control>comma"),
+                             ("Skróty klawiszowe", "<Control>question"),
+                             ("Zamknij okno", "<Control>w"), ("Zakończ", "<Control>q")):
+            section.add(Adw.ShortcutsItem.new(title, accel))
+        dialog.add(section)
+        dialog.present(self.window)
+
+    def _show_about(self, *_):
+        about = Adw.AboutDialog(
+            application_name="Nawiew",
+            application_icon=APP_ID,
+            version=__version__,
+            developer_name="Projekt Nawiew",
+            comments=("Sterowanie wentylatorami laptopa Acer Nitro 5 AN515-45 w Linuksie: "
+                      "tryby Auto, Max i Custom oraz CoolBoost.\n\n"
+                      "Nieoficjalne narzędzie, niezwiązane z firmą Acer. Usługa działa także "
+                      "po zamknięciu okna i pamięta ustawienia po restarcie."),
+            license_type=Gtk.License.GPL_2_0,
+        )
+        about.present(self.window)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv if argv is None else [sys.argv[0], *argv]
+    parser = new_parser("nawiew-gui", "Okno do sterowania wentylatorami.")
+    parser.add_argument("--socket", default=protocol.DEFAULT_SOCKET, metavar="ŚCIEŻKA",
+                        help=f"gniazdo usługi (domyślnie {protocol.DEFAULT_SOCKET})")
+    parser.add_argument("--demo", action="store_true",
+                        help="symulator zamiast prawdziwego sprzętu (podgląd bez instalacji)")
+    parser.add_argument("--version", action="version", version=f"nawiew-gui {__version__}",
+                        help="pokaż wersję i zakończ")
+    args, rest = parser.parse_known_args(argv[1:])
+    logging.basicConfig(level=logging.WARNING)
+    GLib.set_application_name("Nawiew")
+    socket_path = start_demo_service() if args.demo else args.socket
+    app = NawiewApp(socket_path)
+    return app.run([argv[0], *rest])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

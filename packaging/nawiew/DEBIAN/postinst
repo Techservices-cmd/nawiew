@@ -1,0 +1,27 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # Members of this group may change fan modes without sudo.
+        if ! getent group nawiew >/dev/null; then
+            groupadd --system nawiew
+        fi
+
+        # Precompile so the root service never writes into /usr.
+        python3 -m compileall -q /usr/lib/nawiew/nawiew >/dev/null 2>&1 || true
+
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+            systemctl enable nawiew.service >/dev/null 2>&1 || true
+            if [ -n "$2" ]; then
+                systemctl try-restart nawiew.service || true
+            else
+                # Without a fan driver the service waits and checks again every few seconds.
+                systemctl start nawiew.service || true
+            fi
+        fi
+        ;;
+esac
+
+exit 0

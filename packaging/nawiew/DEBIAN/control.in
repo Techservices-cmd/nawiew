@@ -1,0 +1,20 @@
+Package: nawiew
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.6), systemd, passwd
+Suggests: nawiew-dkms
+Maintainer: Projekt Nawiew <nawiew@localhost>
+Description: sterowanie wentylatorami Acer Nitro AN515-45
+ Usługa systemowa nawiewd, polecenie nawiew i aplikacja okienkowa Nawiew.
+ Tryby wentylatorów Auto, Max i Custom oraz CoolBoost: sprzętowy (moduł
+ acer_nitro_fan z paczki nawiew-dkms) albo programowy, liczony przez usługę
+ z temperatury i tempa jej wzrostu.
+ .
+ Działa ze sterownikiem acer_wmi z jądra (instalator włącza w nim obsługę
+ wentylatorów) albo z modułem acer_nitro_fan. Po zatrzymaniu usługi, także
+ po awarii, wentylatory wracają pod kontrolę firmware.
+ .
+ Nieoficjalne narzędzie, niezwiązane z firmą Acer.

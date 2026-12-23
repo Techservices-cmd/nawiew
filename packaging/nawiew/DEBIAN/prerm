@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            # ExecStopPost puts the fans back in Auto.
+            systemctl stop nawiew.service || true
+            systemctl disable nawiew.service >/dev/null 2>&1 || true
+        fi
+        /usr/lib/nawiew/nawiew-restore >/dev/null 2>&1 || true
+        ;;
+esac
+
+find /usr/lib/nawiew -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+
+exit 0

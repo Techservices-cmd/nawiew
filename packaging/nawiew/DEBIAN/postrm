@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    purge)
+        rm -rf /var/lib/nawiew
+        # Written by install.sh, not shipped in the package.
+        rm -f /etc/modprobe.d/nawiew-acer-wmi.conf
+        if getent group nawiew >/dev/null; then
+            groupdel nawiew || true
+        fi
+        ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+
+exit 0

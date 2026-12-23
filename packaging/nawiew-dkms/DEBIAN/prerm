@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+NAME=acer-nitro-fan
+VERSION=@VERSION@
+
+case "$1" in
+    remove|upgrade|deconfigure)
+        # Unloading runs the driver's cleanup, which puts the fans back in Auto.
+        modprobe -r acer_nitro_fan 2>/dev/null || true
+        if dkms status -m "$NAME" -v "$VERSION" 2>/dev/null | grep -q .; then
+            dkms remove -m "$NAME" -v "$VERSION" --all || true
+        fi
+        ;;
+esac
+
+exit 0

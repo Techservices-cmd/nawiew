@@ -1,0 +1,35 @@
+/* Nawiew: the dials carry the personality, everything else stays native. */
+
+.chip-name {
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.rpm {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.numeric {
+  font-feature-settings: "tnum";
+}
+
+.slider-value {
+  font-weight: 700;
+  min-width: 3.2em;
+}
+
+.facts {
+  padding-top: 6px;
+}
+
+/* libadwaita picks a readable red for the light and the dark theme */
+.failsafe-text {
+  color: var(--error-color);
+  font-weight: 700;
+}
+
+@media (prefers-contrast: more) {
+  .chip-name, .rpm, .slider-value { font-weight: 900; }
+}

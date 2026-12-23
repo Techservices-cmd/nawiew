@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+NAME=acer-nitro-fan
+VERSION=@VERSION@
+
+case "$1" in
+    configure)
+        if ! dkms status -m "$NAME" -v "$VERSION" 2>/dev/null | grep -q .; then
+            dkms add -m "$NAME" -v "$VERSION"
+        fi
+        # Builds and signs for the running kernel. AUTOINSTALL=yes in dkms.conf
+        # rebuilds it for every new kernel.
+        if ! dkms install -m "$NAME" -v "$VERSION" -k "$(uname -r)"; then
+            echo "nawiew-dkms: nie udało się zbudować modułu." >&2
+            echo "Dziennik budowy: /var/lib/dkms/$NAME/$VERSION/build/make.log" >&2
+        fi
+        ;;
+esac
+
+exit 0

@@ -1,0 +1,48 @@
+[Unit]
+Description=Nawiew: sterowanie wentylatorami laptopa Acer Nitro AN515-45
+Documentation=file:///usr/share/doc/nawiew/README.md
+After=systemd-modules-load.service
+
+[Service]
+Type=notify
+ExecStart=/usr/sbin/nawiewd
+# Runs after every stop, including a crash or a watchdog kill: the firmware
+# takes the fans back, so they never stay at a low fixed speed.
+ExecStopPost=/usr/lib/nawiew/nawiew-restore
+Restart=on-failure
+RestartSec=2
+WatchdogSec=15
+TimeoutStopSec=10
+
+RuntimeDirectory=nawiew
+RuntimeDirectoryMode=0755
+StateDirectory=nawiew
+StateDirectoryMode=0755
+UMask=0022
+
+# Hardening. /sys must stay writable (hwmon pwm files), so no ProtectKernelTunables.
+# Root owns the sysfs files, so no capability is needed to write them.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

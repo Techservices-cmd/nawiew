@@ -1,0 +1,218 @@
+# Nawiew
+
+Sterowanie wentylatorami laptopa Acer Nitro 5 AN515-45 w Ubuntu 26.04. Trzy tryby (Auto, Max, Custom) i CoolBoost, czyli to samo, co w zakładce wentylatorów aplikacji NitroSense pod Windows.
+
+Nawiew to nieoficjalne narzędzie, niezwiązane z firmą Acer.
+
+## Co dostajesz
+
+- Usługa `nawiewd` (systemd). Co sekundę czyta temperatury i ustawia wentylatory. Działa jako root, bo tylko root może pisać do sterownika.
+- Aplikacja „Nawiew” (GTK4 i libadwaita). Dwie tarcze z temperaturą CPU i GPU, obroty, przełącznik trybów, suwaki i CoolBoost.
+- Polecenie `nawiew`: to samo z terminala, także w formacie JSON.
+- Sterownik: domyślnie `acer_wmi` z jądra Ubuntu, w którym instalator włącza obsługę wentylatorów. Opcjonalnie własny moduł `acer_nitro_fan` (DKMS) i łatka do jądra, która dopisuje AN515-45 do listy obsługiwanych modeli.
+
+## Instalacja
+
+Najpierw sprawdź, co instalator wykrył. To polecenie niczego nie zmienia i nie wymaga sudo:
+
+```bash
+./install.sh --sprawdz
+```
+
+Potem zainstaluj:
+
+```bash
+sudo ./install.sh
+```
+
+Instalator po kolei:
+
+1. Sprawdza, czy to Ubuntu 26.04 i laptop AN515-45. Na innym systemie lub modelu przerywa (wymuszenie: `--force`).
+2. Buduje paczkę `nawiew_1.0.1_all.deb` i instaluje ją razem z zależnościami.
+3. Zapisuje `/etc/modprobe.d/nawiew-acer-wmi.conf`. Plik włącza w `acer_wmi` czujniki i sterowanie wentylatorami, a zostawia przełączniki Wi-Fi i Bluetooth, które sterownik wykrył sam. Na AN515-45 wychodzi `force_caps=6182` (0x1826).
+4. Pyta, czy przeładować `acer_wmi` od razu. Wi-Fi i Bluetooth znikają wtedy na kilka sekund. Jeśli odmówisz, zmiana zadziała po restarcie.
+5. Sprawdza, czy sterownik udostępnił wentylatory. Jeśli nie, usuwa plik z punktu 3 i proponuje moduł DKMS.
+6. Uruchamia usługę i proponuje test: Max przez 6 sekund, porównanie obrotów, powrót do poprzedniego trybu.
+
+Opcje: `--tak` odpowiada „tak” na wszystkie pytania, `--bez-testu` pomija test wentylatorów.
+
+### Moduł DKMS
+
+```bash
+sudo ./install.sh --dkms
+```
+
+Moduł `acer_nitro_fan` jest potrzebny w dwóch sytuacjach: gdy `acer_wmi` z jądra nie zadziała albo gdy chcesz sprzętowego CoolBoost. Sprzętowy CoolBoost potwierdzono na AN515-44. Jeśli firmware AN515-45 go nie obsługuje, moduł ukrywa tę funkcję, a Nawiew liczy CoolBoost sam.
+
+Przy włączonym Secure Boot jądro załaduje moduł dopiero wtedy, gdy zatwierdzisz klucz, którym DKMS go podpisał. Instalator przeprowadzi Cię przez to:
+
+1. `mokutil` poprosi o jednorazowe hasło. Wymyśl proste, bo przy starcie laptopa wpiszesz je na klawiaturze w układzie angielskim.
+2. Uruchom laptop ponownie. Pojawi się niebieski ekran „Perform MOK management”. Naciśnij dowolny klawisz w ciągu 10 sekund.
+3. Wybierz „Enroll MOK”, potem „Continue” i „Yes”, wpisz hasło i wybierz „Reboot”.
+4. Po starcie systemu uruchom jeszcze raz `sudo ./install.sh --dkms`. Instalator załaduje moduł i usunie konfigurację `acer_wmi`, żeby wentylatorami sterował jeden sterownik.
+
+Do czasu zatwierdzenia klucza wentylatorami steruje `acer_wmi` albo firmware w trybie Auto.
+
+## Tryby
+
+| Tryb | Co robi |
+|---|---|
+| Auto | Obroty dobiera firmware laptopa, jak po wyjęciu z pudełka. |
+| Max | Oba wentylatory na 100%. |
+| Custom | Stała moc każdego wentylatora, od 0 do 100% co 5%. |
+| CoolBoost | Działa w trybie Auto. Podnosi obroty wcześniej niż firmware, gdy temperatura rośnie. |
+
+CoolBoost ma dwa silniki. Sprzętowy włącza funkcję firmware (tylko z modułem DKMS i tylko jeśli firmware ją ma). Programowy liczy obroty w usłudze według krzywej:
+
+| Temperatura | 40°C | 50°C | 60°C | 70°C | 78°C | 85°C |
+|---|---|---|---|---|---|---|
+| Moc wentylatora | 30% | 40% | 55% | 75% | 90% | 100% |
+
+Usługa patrzy 3 sekundy do przodu: do bieżącej temperatury dodaje tempo wzrostu (najwyżej 8°C). Moc rośnie do 15 punktów na sekundę, a spada o 3 punkty na sekundę i dopiero po ochłodzeniu o 3°C, żeby wentylatory nie pulsowały. Wentylator CPU bierze pod uwagę także GPU (temperaturę GPU minus 5°C), a wentylator GPU odwrotnie, bo oba chłodzą wspólny radiator.
+
+Silnik wybierzesz w ustawieniach aplikacji albo poleceniem `nawiew ustawienia --silnik auto|hardware|software`.
+
+Bezpiecznik działa w każdym trybie, także w Custom. Gdy CPU albo GPU przekroczy próg (domyślnie 90°C, do wyboru 80-95°C), oba wentylatory idą na maksimum i zostają tam, aż temperatura spadnie o 10°C.
+
+## Aplikacja
+
+Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstalowanej usługi możesz obejrzeć okno na symulatorze:
+
+```bash
+./bin/nawiew-gui --demo
+```
+
+| Skrót | Działanie |
+|---|---|
+| Ctrl+1, Ctrl+2, Ctrl+3 | tryb Auto, Max, Custom |
+| Ctrl+B | włącz lub wyłącz CoolBoost |
+| Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost) |
+| Ctrl+? | lista skrótów |
+| Ctrl+W, Ctrl+Q | zamknij okno, zakończ |
+
+Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wyłącza animacje, gdy system ma je wyłączone.
+
+## Polecenie `nawiew`
+
+```bash
+nawiew                      # temperatury, obroty, tryb
+nawiew max
+nawiew custom 60 70         # CPU 60%, GPU 70%
+nawiew custom 50            # oba po 50%
+nawiew auto
+nawiew coolboost on
+nawiew ustawienia --bezpiecznik 85
+nawiew watch                # podgląd na żywo, Ctrl+C kończy
+nawiew --json               # stan dla skryptów
+```
+
+Stan może odczytać każdy użytkownik. Zmieniać tryby mogą root i członkowie grup `sudo`, `admin`, `wheel` albo `nawiew`. Instalator proponuje dodanie do grupy `nawiew`, jeśli Twoje konto nie jest w żadnej z nich.
+
+## Co się dzieje przy awarii
+
+- Po zatrzymaniu usługi, także po awarii, systemd uruchamia `nawiew-restore`. Skrypt w czystym `sh` przełącza wentylatory na Auto i wyłącza CoolBoost.
+- Usługa co sekundę zgłasza się do systemd. Jeśli zawiesi się na 15 sekund, systemd ją restartuje (a wcześniej uruchamia `nawiew-restore`).
+- Jeśli czujniki nie odpowiadają przez 5 cykli, usługa oddaje wentylatory firmware.
+- Usługa co sekundę porównuje stan sterownika z wybranym trybem. Jeśli firmware po wybudzeniu z uśpienia wróci do Auto, tryb wraca w ciągu sekundy.
+- Moduł DKMS przy wyładowaniu, wyłączaniu i usypianiu sam przełącza wentylatory na Auto.
+
+## Odinstalowanie
+
+```bash
+sudo ./uninstall.sh
+```
+
+Skrypt przywraca Auto, zatrzymuje usługę, usuwa paczki `nawiew` i `nawiew-dkms`, plik `/etc/modprobe.d/nawiew-acer-wmi.conf` i zapisane ustawienia. Z opcją `--zostaw-ustawienia` ustawienia zostają w `/var/lib/nawiew`.
+
+Klucz DKMS zostaje w MOK, bo mogą go używać inne moduły DKMS, na przykład sterownik NVIDIA. Usunięcie: `sudo mokutil --delete <plik certyfikatu>`.
+
+## Gdy coś nie działa
+
+### Aplikacja pokazuje „Usługa nawiew nie działa”
+
+Sprawdź stan i dziennik usługi:
+
+```bash
+systemctl status nawiew
+journalctl -u nawiew -b
+```
+
+### Komunikat „Nie znaleziono sterownika wentylatorów”
+
+Sprawdź, czy któryś sterownik udostępnia wentylatory:
+
+```bash
+grep -H . /sys/class/hwmon/hwmon*/name
+cat /sys/module/acer_wmi/parameters/force_caps
+```
+
+Wśród nazw powinno być `acer` albo `acer_nitro_fan`, a `force_caps` powinno mieć wartość z pliku `/etc/modprobe.d/nawiew-acer-wmi.conf`. Jeśli jest `-1`, sterownik nie przeładował się: uruchom laptop ponownie.
+
+### Wi-Fi nie wróciło po przeładowaniu acer_wmi
+
+Wpisz `rfkill list`. Jeśli karta jest zablokowana programowo, odblokuj ją poleceniem `rfkill unblock wifi` albo uruchom laptop ponownie. Daj znać w zgłoszeniu: oznacza to, że maska `force_caps` pominęła jakiś przełącznik.
+
+### Błąd „Key was rejected by service” przy ładowaniu modułu DKMS
+
+Klucz nie jest jeszcze zatwierdzony w MOK. Zobacz punkt „Moduł DKMS”.
+
+### Tryb Max nie zmienia obrotów
+
+Uruchom `nawiew watch` w drugim terminalu i przełącz na `nawiew max`. Jeśli obroty nie rosną w ciągu kilku sekund, firmware ignoruje polecenia przez tę ścieżkę. Spróbuj modułu DKMS.
+
+## Łatka do jądra
+
+Plik `kernel/patches/0001-platform-x86-acer-wmi-Enable-fan-control-for-Nitro-AN515-45.patch` dopisuje AN515-45 do `acer_wmi` (czujniki i sterowanie wentylatorami, bez profili zasilania, bo te zwracają na tym modelu błąd). Gdy łatka trafi do jądra, plik z `force_caps` nie będzie potrzebny. Instalator to wykryje i pominie ten krok.
+
+Wyślij ją dopiero po sprawdzeniu na laptopie, że Auto, Max i Custom działają z `force_caps`:
+
+1. W łatce wpisz swoje imię, nazwisko i adres e-mail w polach `From:` i `Signed-off-by:`.
+2. Nałóż ją na aktualne drzewo `platform-drivers-x86` i sprawdź: `./scripts/checkpatch.pl --strict 0001-*.patch`.
+3. Listę adresatów pokaże `./scripts/get_maintainer.pl 0001-*.patch`. Lista dyskusyjna to `platform-driver-x86@vger.kernel.org`.
+4. Wyślij przez `git send-email`. W opisie podaj wersję BIOS i wynik testu trybów.
+
+## Dla programistów
+
+```bash
+python3 -m unittest discover -s . -p 'test_*.py'    # 65 testów, bez sprzętu i bez roota
+./bin/nawiew-gui --demo                             # okno na symulatorze
+./packaging/build-deb.sh                            # paczki .deb w dist/
+make -C kernel/acer_nitro_fan                       # moduł dla bieżącego jądra
+```
+
+Usługa na symulatorze, bez roota:
+
+```bash
+./bin/nawiewd --backend mock --socket /tmp/nawiew.sock --state /tmp/nawiew.json &
+./bin/nawiew --socket /tmp/nawiew.sock
+```
+
+Układ katalogów:
+
+```
+src/nawiew/           usługa, CLI i aplikacja (Python, tylko biblioteka standardowa + PyGObject)
+  hardware.py         odczyt i zapis hwmon, symulator
+  curve.py            krzywa CoolBoost i jej wygładzanie
+  controller.py       tryby, bezpiecznik, samonaprawa
+  daemon.py           pętla sterowania, gniazdo, autoryzacja
+  gui/                okno GTK4
+kernel/acer_nitro_fan moduł DKMS
+kernel/patches/       łatka do acer_wmi
+data/                 usługa systemd, nawiew-restore, skrót i ikona
+packaging/            budowa paczek .deb
+docs/                 projekt i plan realizacji
+tests/                testy
+```
+
+Dokładny opis interfejsu WMI, architektury i decyzji jest w `docs/projekt.md`.
+
+## Źródła
+
+- Sterownik `acer-wmi` w jądrze Linux (`drivers/platform/x86/acer-wmi.c`) i poprawki Armina Wolfa ze sterowaniem wentylatorami (lista LKML `platform-driver-x86`): metody WMI, tryby wentylatorów, parametr `force_caps`.
+- [Linuwu-Sense, zgłoszenie #139](https://github.com/0x7375646F/Linuwu-Sense/pull/139): test na AN515-45, błąd profili zasilania na tym modelu.
+- [napejoon/nitrosense-linux](https://github.com/napejoon/nitrosense-linux): wywołanie WMI dla CoolBoost (AN515-44).
+- [MeetSolanki530/NitroSense-Linux-AN515-45](https://github.com/MeetSolanki530/NitroSense-Linux-AN515-45) i [Totsamuychel/acer-nitro-control](https://github.com/Totsamuychel/acer-nitro-control): narzędzia społeczności dla serii Nitro.
+
+## Licencja
+
+GPL-2.0-or-later. Moduł jądra musi być na licencji GPL, więc cały projekt ma tę samą.

@@ -1,0 +1,138 @@
+"""nawiew: command line control of the fans."""
+
+import argparse
+import json
+import sys
+
+from . import __version__, protocol
+from .args import PolishArgumentParser, PolishHelpFormatter
+from .args import polish as _polish
+from .client import Client, DaemonError
+
+MODE_LABELS = {"auto": "Auto", "max": "Max", "custom": "Custom"}
+ENGINE_LABELS = {"hardware": "sprzętowy", "software": "programowy"}
+
+
+def _num(value, unit: str, digits: int = 0) -> str:
+    if value is None:
+        return "brak odczytu"
+    if digits:
+        return f"{value:.{digits}f}{unit}"
+    return f"{round(value):,}".replace(",", " ") + unit
+
+
+def format_status(st: dict) -> str:
+    lines = []
+    lines.append(f"Sterownik:    {st.get('backend_label') or 'nie znaleziono'}")
+    mode = MODE_LABELS.get(st["mode"], st["mode"])
+    if st["mode"] == "custom":
+        mode += f" (CPU {st['custom']['cpu']}%, GPU {st['custom']['gpu']}%)"
+    if st["mode"] == "auto":
+        engine = st.get("coolboost_active_engine")
+        mode += (f", CoolBoost włączony ({ENGINE_LABELS[engine]})" if engine
+                 else ", CoolBoost wyłączony")
+    lines.append(f"Tryb:         {mode}")
+    for key, name in (("cpu", "CPU"), ("gpu", "GPU")):
+        fan = st[key]
+        extra = f", moc {fan['duty']}%" if fan.get("duty") is not None and \
+            fan.get("mode") == "custom" else ""
+        lines.append(f"{name}:          {_num(fan['temp'], '°C', 0):>11}   "
+                     f"{_num(fan['rpm'], ' obr./min')}{extra}")
+    if st.get("sys_temp") is not None:
+        lines.append(f"Obudowa:      {_num(st['sys_temp'], '°C'):>11}")
+    guard = "AKTYWNY, wentylatory na maksimum" if st["failsafe_active"] else "czuwa"
+    lines.append(f"Bezpiecznik:  {st['failsafe_temp']}°C, {guard}")
+    if st.get("error"):
+        lines.append(f"Uwaga:        {st['error']}")
+    return "\n".join(lines)
+
+
+def percent(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"„{text}” to nie jest liczba całkowita") from None
+    if not 0 <= value <= 100:
+        raise argparse.ArgumentTypeError("moc musi mieścić się w zakresie 0-100")
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = _polish(PolishArgumentParser(
+        prog="nawiew", add_help=False, formatter_class=PolishHelpFormatter,
+        description="Sterowanie wentylatorami Acer Nitro 5 AN515-45.",
+        epilog="Przykłady:\n  nawiew max\n  nawiew custom 60 70\n  nawiew coolboost on"))
+    p.add_argument("--socket", default=protocol.DEFAULT_SOCKET, help=argparse.SUPPRESS)
+    p.add_argument("--json", action="store_true", help="wynik w formacie JSON")
+    p.add_argument("--version", action="version", version=f"nawiew {__version__}",
+                   help="pokaż wersję i zakończ")
+    sub = p.add_subparsers(dest="command", metavar="POLECENIE")
+    sub_kw = {"add_help": False, "formatter_class": PolishHelpFormatter}
+    _polish(sub.add_parser("status", **sub_kw, help="pokaż temperatury, obroty i tryb (domyślne)"))
+    _polish(sub.add_parser("auto", **sub_kw, help="tryb Auto: obrotami steruje firmware"))
+    _polish(sub.add_parser("max", **sub_kw, help="tryb Max: oba wentylatory na 100%%"))
+    c = _polish(sub.add_parser("custom", **sub_kw, help="tryb Custom: stała moc w procentach"))
+    c.add_argument("cpu", type=percent, help="moc wentylatora CPU, 0-100")
+    c.add_argument("gpu", type=percent, nargs="?", help="moc wentylatora GPU, 0-100 "
+                   "(domyślnie taka jak CPU)")
+    b = _polish(sub.add_parser("coolboost", **sub_kw, help="CoolBoost w trybie Auto"))
+    b.add_argument("state", choices=("on", "off"))
+    s = _polish(sub.add_parser("ustawienia", aliases=["settings"], **sub_kw,
+                              help="próg bezpiecznika i silnik CoolBoost"))
+    s.add_argument("--bezpiecznik", "--failsafe", dest="failsafe", type=int,
+                   metavar="°C", help="próg bezpiecznika, 80-95")
+    s.add_argument("--silnik", "--engine", dest="engine",
+                   choices=("auto", "hardware", "software"),
+                   help="silnik CoolBoost: auto, hardware albo software")
+    _polish(sub.add_parser("watch", **sub_kw, help="podgląd na żywo (Ctrl+C kończy)"))
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    client = Client(args.socket)
+    cmd = args.command or "status"
+
+    def show(st: dict) -> None:
+        print(json.dumps(st, ensure_ascii=False, indent=2) if args.json else format_status(st))
+
+    try:
+        if cmd == "status":
+            show(client.call({"cmd": "status"}))
+        elif cmd in ("auto", "max"):
+            show(client.call({"cmd": "set_mode", "mode": cmd}))
+        elif cmd == "custom":
+            gpu = args.gpu if args.gpu is not None else args.cpu
+            client.call({"cmd": "set_custom", "cpu": args.cpu, "gpu": gpu})
+            show(client.call({"cmd": "set_mode", "mode": "custom"}))
+        elif cmd == "coolboost":
+            st = client.call({"cmd": "set_coolboost", "on": args.state == "on"})
+            show(st)
+            if args.state == "on" and st["mode"] != "auto" and not args.json:
+                print("CoolBoost zadziała po przełączeniu na tryb Auto (nawiew auto).")
+        elif cmd in ("ustawienia", "settings"):
+            req: dict = {"cmd": "set_settings"}
+            if args.failsafe is not None:
+                req["failsafe_temp"] = args.failsafe
+            if args.engine is not None:
+                req["coolboost_engine"] = args.engine
+            if len(req) == 1:
+                parser.error("podaj --bezpiecznik albo --silnik")
+            show(client.call(req))
+        elif cmd == "watch":
+            for st in client.subscribe():
+                if args.json:
+                    print(json.dumps(st, ensure_ascii=False), flush=True)
+                else:
+                    print("\033[H\033[J" + format_status(st), flush=True)
+    except DaemonError as exc:
+        print(f"nawiew: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

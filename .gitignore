@@ -1,0 +1,17 @@
+# Paczki i archiwa budowane przez packaging/build-deb.sh
+/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Pliki z budowania modułu jądra (make w kernel/acer_nitro_fan)
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+.*.d
+Module.symvers
+modules.order
+.tmp_versions/

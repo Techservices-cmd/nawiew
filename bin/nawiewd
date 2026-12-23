@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Development launcher: runs nawiew.daemon from the source tree."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from nawiew.daemon import main  # noqa: E402
+
+sys.exit(main())

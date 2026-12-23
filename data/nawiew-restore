@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Hands fan control back to the laptop firmware (Auto mode, CoolBoost off).
+# systemd runs it after nawiewd stops, also after a crash, so it uses plain
+# sysfs writes and nothing else: no Python, no daemon, no configuration.
+#
+# Usage: nawiew-restore [SYSFS_ROOT]   (the argument exists for tests)
+
+root=${1:-}
+status=0
+
+for hw in "$root"/sys/class/hwmon/hwmon*; do
+    [ -r "$hw/name" ] || continue
+    read -r name < "$hw/name" || continue
+    case "$name" in
+        acer|acer_nitro_fan) ;;
+        *) continue ;;
+    esac
+    for enable in "$hw"/pwm[0-9]_enable; do
+        [ -e "$enable" ] || continue
+        if ! { echo 2 > "$enable"; } 2>/dev/null; then
+            echo "nawiew-restore: nie udało się zapisać $enable" >&2
+            status=1
+        fi
+    done
+    if [ -e "$hw/coolboost" ]; then
+        { echo 0 > "$hw/coolboost"; } 2>/dev/null || status=1
+    fi
+done
+
+exit "$status"
