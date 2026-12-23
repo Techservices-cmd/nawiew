@@ -72,6 +72,17 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.2" date="2026-12-23">
+      <description>
+        <p>Ulepszenia aplikacji. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.1.</p>
+        <ul>
+          <li>Powiadomienie systemowe, gdy bezpiecznik włączy maksymalne obroty, a okno jest w tle</li>
+          <li>Okno otwiera się w rozmiarze dopasowanym do treści</li>
+          <li>W oknie „O aplikacji” przycisk „Zgłoś błąd” i dane diagnostyczne do skopiowania</li>
+          <li>Opis dla centrów oprogramowania i poprawione kategorie w menu</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-23"/>
   </releases>
 </component>
