@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, protocol  # noqa: E402
+from .. import __version__, diagnostics, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
 from .alerts import failsafe_notice  # noqa: E402
@@ -25,6 +25,8 @@ from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
 
 APP_ID = "io.github.nawiew.Nawiew"
+PROJECT_URL = "https://github.com/Techservices-cmd/nawiew"
+ISSUE_URL = f"{PROJECT_URL}/issues/new/choose"
 HERE = Path(__file__).resolve().parent
 
 
@@ -173,7 +175,15 @@ class NawiewApp(Adw.Application):
         dialog.present(self.window)
 
     def _show_about(self, *_):
+        toolkit = (f"GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()}."
+                   f"{Gtk.get_micro_version()}, libadwaita {Adw.get_major_version()}."
+                   f"{Adw.get_minor_version()}.{Adw.get_micro_version()}")
+        status = self.window.status if self.window and self.conn.connected else None
         about = Adw.AboutDialog(
+            website=PROJECT_URL,
+            issue_url=ISSUE_URL,
+            debug_info=diagnostics.report(status, toolkit),
+            debug_info_filename="nawiew-diagnostyka.txt",
             application_name="Nawiew",
             application_icon=APP_ID,
             version=__version__,

@@ -144,6 +144,8 @@ Okno dopasowuje się do wąskiego ekranu, ma etykiety dla czytników ekranu i wy
 
 Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew pokazuje powiadomienie systemowe z temperaturami. Powiadomienie znika, gdy wentylatory wrócą do zwykłej pracy. Kliknięcie go przywraca okno. Po zamknięciu okna powiadomień nie ma, ale bezpiecznik dalej działa w usłudze.
 
+W menu, w „O aplikacji Nawiew”, jest przycisk „Zgłoś błąd” i strona „Rozwiązywanie problemów”. Ta druga zbiera do skopiowania dane, o które pyta zgłoszenie błędu: wersję, model, BIOS, jądro i stan usługi.
+
 ## Polecenie `nawiew`
 
 ```bash
