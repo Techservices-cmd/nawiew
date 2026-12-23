@@ -1,0 +1,39 @@
+# Testy jednostkowe przy każdej zmianie na main i w każdym pull requeście.
+# Nie potrzebują sprzętu, roota ani GTK: tylko Pythona, bash, sh i dpkg-deb,
+# które są na każdym obrazie Ubuntu w GitHub Actions.
+name: Testy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testy:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12: najniższa wersja z zależności paczki. 3.14: Ubuntu 26.04.
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Uruchom testy
+        run: python -B -m unittest discover -s . -p 'test_*.py' -v
