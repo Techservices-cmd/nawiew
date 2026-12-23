@@ -72,6 +72,17 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.3" date="2026-12-23">
+      <description>
+        <p>Historia temperatur i działanie w tle. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.2.</p>
+        <ul>
+          <li>Wykresy temperatur i obrotów z ostatnich 30 minut, otwierane przyciskiem z zegarem albo skrótem Ctrl+H</li>
+          <li>Kopiowanie historii jako CSV i polecenie „nawiew historia” w terminalu</li>
+          <li>Działanie w tle: start po zalogowaniu bez okna, żeby powiadomienie o bezpieczniku przychodziło zawsze</li>
+          <li>Paczka wymaga libadwaita 1.8, której aplikacja już używała</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.2" date="2026-12-23">
       <description>
         <p>Ulepszenia aplikacji. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.1.</p>

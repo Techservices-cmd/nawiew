@@ -27,11 +27,11 @@ Zrzut z AN515-45 z prawdziwymi odczytami. Wygląd okna dopasowuje się do jasneg
 Gotowe wydania są na stronie [Releases](https://github.com/Techservices-cmd/nawiew/releases/latest). Do instalacji z instalatorem pobierz archiwum z kodem i rozpakuj je:
 
 ```bash
-wget -O nawiew-1.0.2.tar.gz https://github.com/Techservices-cmd/nawiew/archive/refs/tags/v1.0.2.tar.gz
-tar xzf nawiew-1.0.2.tar.gz && cd nawiew-1.0.2
+wget -O nawiew-1.0.3.tar.gz https://github.com/Techservices-cmd/nawiew/archive/refs/tags/v1.0.3.tar.gz
+tar xzf nawiew-1.0.3.tar.gz && cd nawiew-1.0.3
 ```
 
-To samo archiwum znajdziesz na stronie wydania jako „Source code (tar.gz)”. Polecenia dotyczą wydania 1.0.2. Jeśli pobierasz nowsze, podmień w nich numer wersji.
+To samo archiwum znajdziesz na stronie wydania jako „Source code (tar.gz)”. Polecenia dotyczą wydania 1.0.3. Jeśli pobierasz nowsze, podmień w nich numer wersji.
 
 ### Instalator
 
@@ -50,7 +50,7 @@ sudo ./install.sh
 Instalator po kolei:
 
 1. Sprawdza, czy to Ubuntu 26.04 i laptop AN515-45. Na innym systemie lub modelu przerywa (wymuszenie: `--force`).
-2. Buduje paczkę `nawiew_1.0.2_all.deb` i instaluje ją razem z zależnościami.
+2. Buduje paczkę `nawiew_1.0.3_all.deb` i instaluje ją razem z zależnościami.
 3. Zapisuje `/etc/modprobe.d/nawiew-acer-wmi.conf`. Plik włącza w `acer_wmi` czujniki i sterowanie wentylatorami, a zostawia przełączniki Wi-Fi i Bluetooth, które sterownik wykrył sam. Na AN515-45 wychodzi `force_caps=6182` (0x1826).
 4. Pyta, czy przeładować `acer_wmi` od razu. Wi-Fi i Bluetooth znikają wtedy na kilka sekund. Jeśli odmówisz, zmiana zadziała po restarcie.
 5. Sprawdza, czy sterownik udostępnił wentylatory. Jeśli nie, usuwa plik z punktu 3 i proponuje moduł DKMS.
@@ -63,8 +63,8 @@ Opcje: `--tak` odpowiada „tak” na wszystkie pytania, `--bez-testu` pomija te
 Bez instalatora możesz pobrać z wydania samą paczkę i zainstalować ją przez apt:
 
 ```bash
-wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.2/nawiew_1.0.2_all.deb
-sudo apt install ./nawiew_1.0.2_all.deb
+wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.3/nawiew_1.0.3_all.deb
+sudo apt install ./nawiew_1.0.3_all.deb
 ```
 
 Paczka instaluje usługę, aplikację i polecenie `nawiew`, ale nie zmienia ustawień `acer_wmi`. Bez tego usługa nie znajdzie sterownika, a wentylatorami dalej steruje firmware. Na AN515-45 włączysz sterowanie tak:
@@ -97,8 +97,8 @@ Do czasu zatwierdzenia klucza wentylatorami steruje `acer_wmi` albo firmware w t
 Bez instalatora pobierz z wydania paczkę `nawiew-dkms` i zainstaluj ją razem z nagłówkami jądra:
 
 ```bash
-wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.2/nawiew-dkms_1.0.2_all.deb
-sudo apt install dkms linux-headers-$(uname -r) ./nawiew-dkms_1.0.2_all.deb
+wget https://github.com/Techservices-cmd/nawiew/releases/download/v1.0.3/nawiew-dkms_1.0.3_all.deb
+sudo apt install dkms linux-headers-$(uname -r) ./nawiew-dkms_1.0.3_all.deb
 ```
 
 Przy włączonym Secure Boot zarejestruj klucz sam poleceniem `sudo mokutil --import /var/lib/shim-signed/mok/MOK.der` (jeśli tego pliku nie ma, podaj `/var/lib/dkms/mok.pub`), a potem wykonaj kroki 2 i 3 z listy wyżej.
