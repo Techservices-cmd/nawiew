@@ -1,0 +1,10 @@
+# Pull requesty z nowymi wersjami akcji używanych w .github/workflows.
+# Program nie ma zależności z pip, więc Dependabot pilnuje tylko akcji.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "CI"

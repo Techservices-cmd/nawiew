@@ -272,6 +272,20 @@ class ReadmeVersionTest(unittest.TestCase):
         self.assertEqual(set(found), {VERSION})
 
 
+class ModuleVersionTest(unittest.TestCase):
+    """The kernel module carries the version twice; neither may drift from the program."""
+
+    MODULE = ROOT / "kernel" / "acer_nitro_fan"
+
+    def test_dkms_conf_matches_the_program_version(self):
+        text = (self.MODULE / "dkms.conf").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'^PACKAGE_VERSION="([^"]*)"$', text, re.M), [VERSION])
+
+    def test_module_version_macro_matches_the_program_version(self):
+        text = (self.MODULE / "acer_nitro_fan.c").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'^MODULE_VERSION\("([^"]*)"\);$', text, re.M), [VERSION])
+
+
 @unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb not available")
 class PackageBuildTest(unittest.TestCase):
     @classmethod

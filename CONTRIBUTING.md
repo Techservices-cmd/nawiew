@@ -65,9 +65,11 @@ Poza zakresem projektu są podświetlenie klawiatury, limity ładowania baterii,
 Numer wersji jest w czterech miejscach i trzeba go zmienić we wszystkich naraz:
 
 - `src/nawiew/__init__.py`, pole `__version__`;
-- `kernel/acer_nitro_fan/dkms.conf`, pole `PACKAGE_VERSION` (`packaging/build-deb.sh` odmówi budowy, gdy się różni);
-- `kernel/acer_nitro_fan/acer_nitro_fan.c`, makro `MODULE_VERSION` (tego nic nie sprawdza);
-- adresy plików z wydania w `README.md` (test nie przejdzie, gdy któryś wskazuje inną wersję).
+- `kernel/acer_nitro_fan/dkms.conf`, pole `PACKAGE_VERSION`;
+- `kernel/acer_nitro_fan/acer_nitro_fan.c`, makro `MODULE_VERSION`;
+- adresy plików z wydania w `README.md`.
+
+Testy porównują trzy ostatnie miejsca z `__version__` i nie przejdą, gdy któreś zostanie w tyle.
 
 Każda zmiana w paczce potrzebuje nowego numeru, bo apt nie instaluje ponownie tej samej wersji. Paczki buduje `./packaging/build-deb.sh`, a gotowe pliki trafiają do `dist/`.
 
