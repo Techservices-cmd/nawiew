@@ -252,7 +252,7 @@ src/nawiew/           usługa, CLI i aplikacja (Python, tylko biblioteka standar
   gui/                okno GTK4
 kernel/acer_nitro_fan moduł DKMS
 kernel/patches/       łatka do acer_wmi
-data/                 usługa systemd, nawiew-restore, skrót i ikona
+data/                 usługa systemd, nawiew-restore, skrót, ikona i opis AppStream
 packaging/            budowa paczek .deb
 docs/                 projekt i plan realizacji
 tests/                testy

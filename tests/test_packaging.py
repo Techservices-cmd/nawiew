@@ -168,7 +168,8 @@ class ShellSyntaxTest(unittest.TestCase):
     def test_no_dashes_in_user_facing_text(self):
         """Project copy rule: no em or en dashes anywhere we ship."""
         paths = [INSTALL, ROOT / "uninstall.sh", RESTORE, ROOT / "data/nawiew.service",
-                 ROOT / "data/io.github.nawiew.Nawiew.desktop"]
+                 ROOT / "data/io.github.nawiew.Nawiew.desktop",
+                 ROOT / "data/io.github.nawiew.Nawiew.metainfo.xml"]
         paths += sorted((ROOT / "packaging").rglob("*"))
         paths += sorted((ROOT / "src").rglob("*.py"))
         for path in paths:
@@ -272,6 +273,53 @@ class ReadmeVersionTest(unittest.TestCase):
         self.assertEqual(set(found), {VERSION})
 
 
+class AppStreamTest(unittest.TestCase):
+    """data/*.metainfo.xml describes the app to software centres."""
+
+    DESKTOP = ROOT / "data" / "io.github.nawiew.Nawiew.desktop"
+    METAINFO = ROOT / "data" / "io.github.nawiew.Nawiew.metainfo.xml"
+
+    @classmethod
+    def setUpClass(cls):
+        import xml.etree.ElementTree as ET
+        cls.xml = ET.parse(cls.METAINFO).getroot()
+
+    def test_ids_match_the_desktop_file(self):
+        self.assertEqual(self.xml.findtext("id") + ".desktop", self.DESKTOP.name)
+        self.assertEqual(self.xml.findtext("launchable[@type='desktop-id']"), self.DESKTOP.name)
+
+    def test_licences(self):
+        self.assertEqual(self.xml.findtext("project_license"), "GPL-2.0-or-later")
+        self.assertEqual(self.xml.findtext("metadata_license"), "CC0-1.0")
+
+    def test_newest_release_is_the_program_version(self):
+        releases = [r.get("version") for r in self.xml.iter("release")]
+        self.assertTrue(releases)
+        self.assertEqual(releases[0], VERSION)
+
+    def test_screenshots_point_at_files_in_this_repository(self):
+        prefix = "https://raw.githubusercontent.com/Techservices-cmd/nawiew/main/"
+        images = [i.text.strip() for i in self.xml.iter("image")]
+        self.assertTrue(images)
+        for url in images:
+            with self.subTest(url=url):
+                self.assertTrue(url.startswith(prefix))
+                self.assertTrue((ROOT / url[len(prefix):]).is_file())
+
+    @unittest.skipUnless(shutil.which("appstreamcli"), "appstreamcli not available")
+    def test_appstreamcli_accepts_it(self):
+        result = subprocess.run(["appstreamcli", "validate", "--no-net", str(self.METAINFO)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @unittest.skipUnless(shutil.which("desktop-file-validate"), "desktop-file-validate not available")
+    def test_desktop_file_has_no_warnings(self):
+        result = subprocess.run(["desktop-file-validate", str(self.DESKTOP)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "")
+
+
 class ModuleVersionTest(unittest.TestCase):
     """The kernel module carries the version twice; neither may drift from the program."""
 
@@ -315,6 +363,7 @@ class PackageBuildTest(unittest.TestCase):
                      "./usr/lib/nawiew/nawiew/gui/style.css",
                      "./usr/lib/systemd/system/nawiew.service",
                      "./usr/share/applications/io.github.nawiew.Nawiew.desktop",
+                     "./usr/share/metainfo/io.github.nawiew.Nawiew.metainfo.xml",
                      "./usr/share/icons/hicolor/scalable/apps/io.github.nawiew.Nawiew.svg",
                      "./usr/share/doc/nawiew/copyright"):
             with self.subTest(path=path):

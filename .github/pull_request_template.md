@@ -18,4 +18,4 @@
 - [ ] Teksty dla użytkownika są po polsku, bez długich myślników, z cudzysłowami „”.
 - [ ] Zmiany w `hardware.py`, `controller.py` albo w module jądra są sprawdzone na AN515-45 albo opis mówi, że nie były.
 - [ ] Zmiana nie zapisuje niczego do rejestrów EC.
-- [ ] Jeśli zmienia się zawartość paczki, numer wersji jest nowy we wszystkich czterech miejscach z CONTRIBUTING.md.
+- [ ] Jeśli zmienia się zawartość paczki, numer wersji jest nowy we wszystkich miejscach z sekcji „Nowa wersja” w CONTRIBUTING.md.

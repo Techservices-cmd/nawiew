@@ -62,14 +62,15 @@ Poza zakresem projektu są podświetlenie klawiatury, limity ładowania baterii,
 
 ## Nowa wersja
 
-Numer wersji jest w czterech miejscach i trzeba go zmienić we wszystkich naraz:
+Numer wersji jest w pięciu miejscach i trzeba go zmienić we wszystkich naraz:
 
 - `src/nawiew/__init__.py`, pole `__version__`;
 - `kernel/acer_nitro_fan/dkms.conf`, pole `PACKAGE_VERSION`;
 - `kernel/acer_nitro_fan/acer_nitro_fan.c`, makro `MODULE_VERSION`;
-- adresy plików z wydania w `README.md`.
+- adresy plików z wydania w `README.md`;
+- nowy wpis `<release>` na początku listy w `data/io.github.nawiew.Nawiew.metainfo.xml`, z datą wydania.
 
-Testy porównują trzy ostatnie miejsca z `__version__` i nie przejdą, gdy któreś zostanie w tyle.
+Testy porównują cztery ostatnie miejsca z `__version__` i nie przejdą, gdy któreś zostanie w tyle.
 
 Każda zmiana w paczce potrzebuje nowego numeru, bo apt nie instaluje ponownie tej samej wersji. Paczki buduje `./packaging/build-deb.sh`, a gotowe pliki trafiają do `dist/`.
 

@@ -84,7 +84,7 @@ normalise_modes() {
 build_nawiew() {
     local pkg="$WORK/nawiew"
     install -d "$pkg/usr/lib/nawiew" "$pkg/usr/bin" "$pkg/usr/sbin" \
-        "$pkg/usr/lib/systemd/system" "$pkg/usr/share/applications" \
+        "$pkg/usr/lib/systemd/system" "$pkg/usr/share/applications" "$pkg/usr/share/metainfo" \
         "$pkg/usr/share/icons/hicolor/scalable/apps" "$pkg/usr/share/doc/nawiew" \
         "$pkg/usr/share/nawiew/patches"
 
@@ -98,6 +98,7 @@ build_nawiew() {
 
     install -m 0644 "$ROOT/data/nawiew.service" "$pkg/usr/lib/systemd/system/"
     install -m 0644 "$ROOT/data/io.github.nawiew.Nawiew.desktop" "$pkg/usr/share/applications/"
+    install -m 0644 "$ROOT/data/io.github.nawiew.Nawiew.metainfo.xml" "$pkg/usr/share/metainfo/"
     install -m 0644 "$ROOT/data/icons/hicolor/scalable/apps/io.github.nawiew.Nawiew.svg" \
         "$pkg/usr/share/icons/hicolor/scalable/apps/"
     install -m 0644 "$ROOT"/kernel/patches/*.patch "$pkg/usr/share/nawiew/patches/"

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nawiew.Nawiew</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+
+  <name>Nawiew</name>
+  <summary>Sterowanie wentylatorami Acer Nitro 5 AN515-45</summary>
+  <developer id="io.github.nawiew">
+    <name>Projekt Nawiew</name>
+  </developer>
+
+  <description>
+    <p>
+      Nawiew steruje wentylatorami laptopa Acer Nitro 5 AN515-45 w Linuksie. Daje te same
+      tryby co zakładka wentylatorów w NitroSense pod Windows. Jest nieoficjalny i niezwiązany
+      z firmą Acer.
+    </p>
+    <ul>
+      <li>Auto: obrotami steruje firmware laptopa, z opcjonalnym CoolBoost</li>
+      <li>Max: oba wentylatory na 100%</li>
+      <li>Custom: stała moc każdego wentylatora</li>
+      <li>Bezpiecznik termiczny, który przy przegrzaniu włącza maksymalne obroty w każdym trybie</li>
+    </ul>
+    <p>
+      Okno pokazuje temperatury CPU i GPU oraz obroty wentylatorów. Usługa działa także po
+      zamknięciu okna i pamięta ustawienia po restarcie.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.nawiew.Nawiew.desktop</launchable>
+
+  <url type="homepage">https://github.com/Techservices-cmd/nawiew</url>
+  <url type="bugtracker">https://github.com/Techservices-cmd/nawiew/issues</url>
+  <url type="vcs-browser">https://github.com/Techservices-cmd/nawiew</url>
+  <url type="contribute">https://github.com/Techservices-cmd/nawiew/blob/main/CONTRIBUTING.md</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Tryb Auto: temperatury, obroty i przełącznik CoolBoost</caption>
+      <image type="source" width="1440" height="1200">https://raw.githubusercontent.com/Techservices-cmd/nawiew/main/docs/zrzut-jasny.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>To samo okno w ciemnym motywie</caption>
+      <image type="source" width="1440" height="1200">https://raw.githubusercontent.com/Techservices-cmd/nawiew/main/docs/zrzut-ciemny.png</image>
+    </screenshot>
+  </screenshots>
+
+  <provides>
+    <binary>nawiew</binary>
+    <binary>nawiew-gui</binary>
+  </provides>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+
+  <keywords>
+    <keyword>wentylator</keyword>
+    <keyword>chłodzenie</keyword>
+    <keyword>temperatura</keyword>
+    <keyword>CoolBoost</keyword>
+    <keyword>Nitro</keyword>
+    <keyword>fan</keyword>
+  </keywords>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.0.1" date="2026-12-23"/>
+  </releases>
+</component>
