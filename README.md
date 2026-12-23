@@ -4,6 +4,13 @@ Sterowanie wentylatorami laptopa Acer Nitro 5 AN515-45 w Ubuntu 26.04. Trzy tryb
 
 Nawiew to nieoficjalne narzędzie, niezwiązane z firmą Acer.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/zrzut-ciemny.png">
+  <img src="docs/zrzut-jasny.png" width="720" alt="Okno Nawiewu w trybie Auto: tarcze z temperaturą CPU i GPU, obroty obu wentylatorów, przełącznik trybów Auto, Max i Custom oraz przełącznik CoolBoost.">
+</picture>
+
+Zrzut z AN515-45 z prawdziwymi odczytami. Wygląd okna dopasowuje się do jasnego albo ciemnego motywu systemu.
+
 ## Co dostajesz
 
 - Usługa `nawiewd` (systemd). Co sekundę czyta temperatury i ustawia wentylatory. Działa jako root, bo tylko root może pisać do sterownika.
