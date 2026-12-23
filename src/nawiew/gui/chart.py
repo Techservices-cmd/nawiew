@@ -100,6 +100,26 @@ def stats(values: Values) -> tuple[float | None, float, float] | None:
     return values[-1], max(present), sum(present) / len(present)
 
 
+SPARK = "▁▂▃▄▅▆▇█"
+
+
+def sparkline(values: Values, lo: float, hi: float, slots: int, group: int) -> str:
+    """Whole window as text: one block per `group` steps showing their highest value.
+
+    The newest step is the last character, as on the charts; a space means no data.
+    """
+    padded = [None] * max(0, slots - len(values)) + list(values[-slots:])
+    out = []
+    for i in range(0, slots, group):
+        present = [v for v in padded[i:i + group] if v is not None]
+        if not present:
+            out.append(" ")
+            continue
+        share = (max(present) - lo) / (hi - lo) if hi > lo else 0.0
+        out.append(SPARK[min(len(SPARK) - 1, max(0, int(share * len(SPARK))))])
+    return "".join(out)
+
+
 def ago(seconds: float) -> str:
     seconds = int(round(seconds))
     if seconds <= 0:

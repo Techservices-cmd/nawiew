@@ -9,10 +9,12 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests import helpers  # noqa: F401
 
 from nawiew import cli, state
+from nawiew.gui import chart
 from nawiew.controller import Controller
 from nawiew.daemon import Daemon
 from nawiew.hardware import FanMode, MockBackend
@@ -97,9 +99,85 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.run_cli("custom", "abc")[0], 2)
         self.assertEqual(self.run_cli("turbo")[0], 2)
 
+    def wait_for_history(self):
+        for _ in range(200):
+            if self.daemon.history.snapshot(time.time())["cpu_temp"]:
+                return
+            time.sleep(0.01)
+        self.fail("usługa nie zebrała historii")
+
+    def test_history_text(self):
+        self.wait_for_history()
+        code, out, _ = self.run_cli("historia")
+        self.assertEqual(code, 0)
+        self.assertIn("Ostatnie 30 minut, średnie z 5 s.", out)
+        self.assertIn("najwyżej", out)
+        self.assertIn("Przebieg", out)
+
+    def test_history_csv_and_json(self):
+        self.wait_for_history()
+        code, out, _ = self.run_cli("historia", "--csv")
+        self.assertEqual(code, 0)
+        rows = out.splitlines()
+        self.assertEqual(rows[0], chart.CSV_HEADER)
+        self.assertGreaterEqual(len(rows), 2)
+        self.assertEqual(rows[-1].count(";"), 4)
+        code, out, _ = self.run_cli("--json", "history")
+        self.assertEqual(code, 0)
+        snap = json.loads(out)
+        self.assertEqual((snap["step"], snap["slots"]), (5, 360))
+
+    def test_history_from_an_old_service(self):
+        old = {"ok": False, "error": "Błędne żądanie: nieznane polecenie: 'history'"}
+        with mock.patch.object(cli.Client, "request", return_value=old):
+            code, out, err = self.run_cli("historia")
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("sudo systemctl restart nawiew", err)
+
     def test_service_down(self):
         code, _, err = cli.main(["--socket", "/nonexistent/x.sock"]), None, None
         self.assertEqual(code, 1)
+
+
+def snapshot(**fields) -> dict:
+    snap = {"step": 5, "slots": 360, "age": 1800,
+            "cpu_temp": [], "gpu_temp": [], "cpu_rpm": [], "gpu_rpm": []}
+    snap.update(fields)
+    return snap
+
+
+class HistoryFormatTests(unittest.TestCase):
+    def test_table_and_trace(self):
+        # 3 minutes: CPU peaks at 85°C two minutes ago, the GPU sensor drops out at the end
+        cpu = [50.0] * 12 + [85.0] + [60.0] * 23
+        gpu = [40.0] * 35 + [None]
+        text = cli.format_history(snapshot(age=180, cpu_temp=cpu, gpu_temp=gpu,
+                                           cpu_rpm=[1700] * 36, gpu_rpm=[5000] * 36))
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "Ostatnie 30 minut, średnie z 5 s. Usługa zbiera dane od 3 min.")
+        self.assertEqual(lines[2].split(), ["teraz", "najwyżej", "kiedy", "średnio"])
+        self.assertEqual(lines[3].split(), ["CPU", "°C", "60", "85", "2", "min", "temu", "57"])
+        self.assertEqual(lines[4].split(), ["GPU", "°C", "brak", "40", "5", "s", "temu", "40"])
+        self.assertEqual(lines[6].split(), ["GPU", "obr./min", "5", "000", "5", "000", "teraz",
+                                            "5", "000"])
+        trace = {line[:14].strip(): line[14:44] for line in lines[9:13]}
+        self.assertEqual(set(trace), {"CPU °C", "GPU °C", "CPU obr./min", "GPU obr./min"})
+        self.assertTrue(all(len(t) == 30 for t in trace.values()))
+        self.assertEqual(trace["CPU °C"][:27].strip(), "")      # nothing before the history
+        self.assertEqual(trace["CPU °C"][27:], "▂▇▃")             # 50, the 85 peak, then 60
+        self.assertIn("skala 0-6 000", lines[11])
+        self.assertTrue(lines[13].strip().startswith("30 min temu"))
+        self.assertTrue(lines[13].endswith("teraz"))
+        self.assertEqual(lines[13].index("teraz"), 14 + 30 - 5)
+
+    def test_full_window_omits_the_start(self):
+        text = cli.format_history(snapshot(cpu_temp=[50.0] * 360))
+        self.assertEqual(text.splitlines()[0], "Ostatnie 30 minut, średnie z 5 s.")
+        self.assertIn("brak odczytu", text)
+
+    def test_empty(self):
+        self.assertIn("dopiero zaczęła", cli.format_history(snapshot(age=0)))
 
 
 if __name__ == "__main__":

@@ -3,11 +3,13 @@
 import argparse
 import json
 import sys
+import time
 
 from . import __version__, protocol
 from .args import PolishArgumentParser, PolishHelpFormatter
 from .args import polish as _polish
 from .client import Client, DaemonError
+from .gui import chart
 
 MODE_LABELS = {"auto": "Auto", "max": "Max", "custom": "Custom"}
 ENGINE_LABELS = {"hardware": "sprzętowy", "software": "programowy"}
@@ -44,6 +46,59 @@ def format_status(st: dict) -> str:
     lines.append(f"Bezpiecznik:  {st['failsafe_temp']}°C, {guard}")
     if st.get("error"):
         lines.append(f"Uwaga:        {st['error']}")
+    return "\n".join(lines)
+
+
+HISTORY_ROWS = (("cpu_temp", "CPU °C"), ("gpu_temp", "GPU °C"),
+                ("cpu_rpm", "CPU obr./min"), ("gpu_rpm", "GPU obr./min"))
+OLD_SERVICE = ("Usługa nie zbiera jeszcze historii, bo działa jej starsza wersja. "
+               "Uruchom ją ponownie: sudo systemctl restart nawiew")
+
+
+def _plain(value) -> str:
+    return "brak" if value is None else f"{round(value):,}".replace(",", " ")
+
+
+def _when(seconds: float) -> str:
+    """Whole minutes past the first minute: the table needs no 5 s precision."""
+    return chart.ago(round(seconds / 60) * 60 if seconds >= 60 else seconds)
+
+
+def format_history(snap: dict) -> str:
+    if not any(snap[field] for field, _name in HISTORY_ROWS):
+        return "Usługa dopiero zaczęła zbierać dane. Pierwsze punkty pojawią się za kilka sekund."
+    step, slots = snap["step"], snap["slots"]
+    minutes = round(slots * step / 60)
+    intro = (f"Ostatnie {minutes} {chart.plural(minutes, 'minuta', 'minuty', 'minut')}, "
+             f"średnie z {step:g} s.")
+    if snap.get("age", 0) < slots * step:
+        intro += f" Usługa zbiera dane {chart.since(snap['age'])}."
+    lines = [intro, "", f"{'':14}{'teraz':>7}{'najwyżej':>10}  {'kiedy':<13}{'średnio':>8}"]
+    for field, name in HISTORY_ROWS:
+        values = snap[field]
+        found = chart.stats(values)
+        if found is None:
+            lines.append(f"{name:14}{'brak odczytu':>12}")
+            continue
+        latest, high, mean = found
+        last = max(i for i, v in enumerate(values) if v == high)
+        when = _when((len(values) - 1 - last) * step)
+        lines.append(f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<13}"
+                     f"{_plain(mean):>8}")
+
+    group = max(1, round(60 / step))
+    temp = chart.axis([snap["cpu_temp"], snap["gpu_temp"]], (10, 20, 50), 20)
+    rpm = chart.axis([snap["cpu_rpm"], snap["gpu_rpm"]], (500, 1000, 2000, 5000), 1000,
+                     floor=0)
+    lines += ["", "Przebieg, jeden znak to najwyższa wartość z minuty:"]
+    width = 0
+    for field, name in HISTORY_ROWS:
+        lo, hi, _lines = temp if field.endswith("temp") else rpm
+        spark = chart.sparkline(snap[field], lo, hi, slots, group)
+        width = len(spark)
+        lines.append(f"{name:14}{spark}  skala {_plain(lo)}-{_plain(hi)}")
+    start = f"{minutes} min temu"
+    lines.append(f"{'':14}{start:<{max(len(start) + 1, width - 5)}}teraz")
     return "\n".join(lines)
 
 
@@ -85,6 +140,10 @@ def build_parser() -> argparse.ArgumentParser:
                    choices=("auto", "hardware", "software"),
                    help="silnik CoolBoost: auto, hardware albo software")
     _polish(sub.add_parser("watch", **sub_kw, help="podgląd na żywo (Ctrl+C kończy)"))
+    h = _polish(sub.add_parser("historia", aliases=["history"], **sub_kw,
+                              help="temperatury i obroty z ostatnich 30 minut"))
+    h.add_argument("--csv", action="store_true",
+                   help="dane w formacie CSV (średniki, przecinek dziesiętny)")
     return p
 
 
@@ -120,6 +179,20 @@ def main(argv: list[str] | None = None) -> int:
             if len(req) == 1:
                 parser.error("podaj --bezpiecznik albo --silnik")
             show(client.call(req))
+        elif cmd in ("historia", "history"):
+            reply = client.request({"cmd": "history"})
+            if not reply.get("ok"):
+                error = reply.get("error") or "Nieznany błąd"
+                raise DaemonError(OLD_SERVICE if "nieznane polecenie" in error else error)
+            snap = reply["history"]
+            if args.json:
+                print(json.dumps(snap, ensure_ascii=False, indent=2))
+            elif args.csv:
+                print(chart.to_csv(snap, time.time(),
+                                   lambda t: time.strftime("%H:%M:%S", time.localtime(t))),
+                      end="")
+            else:
+                print(format_history(snap))
         elif cmd == "watch":
             for st in client.subscribe():
                 if args.json:

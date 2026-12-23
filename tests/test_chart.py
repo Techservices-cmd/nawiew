@@ -94,6 +94,22 @@ class WordingTests(unittest.TestCase):
         self.assertEqual(chart.since(250), "od 4 min")
         self.assertEqual(chart.since(7200), "od 2 h")
 
+    def test_sparkline_levels_and_gaps(self):
+        # 4 slots, one character each: lowest, a gap, the middle, the top
+        self.assertEqual(chart.sparkline([20.0, None, 60.0, 100.0], 20, 100, 4, 1), "▁ ▅█")
+
+    def test_sparkline_takes_the_highest_value_of_each_group(self):
+        self.assertEqual(chart.sparkline([20.0, 100.0, 20.0, 20.0], 20, 100, 4, 2), "█▁")
+
+    def test_sparkline_short_history_starts_on_the_right(self):
+        line = chart.sparkline([50.0] * 24, 0, 100, 360, 12)
+        self.assertEqual(len(line), 30)
+        self.assertEqual(line, " " * 28 + "▅▅")
+
+    def test_sparkline_clamps_and_survives_a_flat_scale(self):
+        self.assertEqual(chart.sparkline([150.0, -5.0], 0, 100, 2, 1), "█▁")
+        self.assertEqual(chart.sparkline([7.0], 7, 7, 1, 1), "▁")
+
     def test_polish_plural(self):
         words = ("wiersz", "wiersze", "wierszy")
         cases = {1: "wiersz", 2: "wiersze", 4: "wiersze", 5: "wierszy", 12: "wierszy",
