@@ -2,6 +2,8 @@
 
 Nawiew powstaje i jest testowany na jednym modelu: Acer Nitro 5 AN515-45 z Ubuntu 26.04. Najbardziej pomagają zgłoszenia z prawdziwego sprzętu i poprawki z testami.
 
+Biorąc udział w projekcie, przestrzegasz [zasad postępowania](CODE_OF_CONDUCT.md).
+
 ## Zgłoszenie błędu
 
 Otwórz zgłoszenie w zakładce [Issues](https://github.com/Techservices-cmd/nawiew/issues) i wybierz szablon „Błąd”. Formularz poprosi o wynik tych poleceń:
