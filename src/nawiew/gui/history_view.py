@@ -24,6 +24,8 @@ AXIS = {False: "#c2c2c2", True: "#4a4a50"}
 # Failsafe periods: the reserved "critical" status red, faint enough to keep the lines on top.
 BAND = {False: ("#e01b24", 0.12), True: ("#ff5f5f", 0.20)}
 FAILSAFE_ON = "bezpiecznik włączony"
+GAME_ON = "tryb gry"
+LANE_WIDTH = 4                  # game mode periods: a bar in the margin above the plot
 REFRESH_SECONDS = 5
 MARKS_MIN = (30, 20, 10, 0)
 TIME_LABELS = (
@@ -78,6 +80,7 @@ class HistoryChart(Gtk.Widget):
         self.step = 5
         self.reference: tuple[float, str] | None = None
         self.flags: list = []
+        self.games: list = []
         self.hover: int | None = None
         self.pointer_x: float | None = None   # x of a pointer that owns the crosshair
         self._pointer_at: tuple[int, int] | None = None  # last pointer spot in the window
@@ -99,9 +102,11 @@ class HistoryChart(Gtk.Widget):
         return self.height, self.height, -1, -1
 
     def set_data(self, data: dict[str, list], slots: int, step: float,
-                 reference: tuple[float, str] | None = None, flags: list | None = None) -> None:
+                 reference: tuple[float, str] | None = None, flags: list | None = None,
+                 games: list | None = None) -> None:
         self.data, self.slots, self.step, self.reference = data, slots, step, reference
         self.flags = flags or []
+        self.games = games or []
         n = self._n()
         if self.hover is not None and self.hover >= n:     # fewer points after a restart
             self.hover = n - 1 if n else None
@@ -265,6 +270,23 @@ class HistoryChart(Gtk.Widget):
             x1 = min(left + width, chart.x_of(last, n, self.slots, box) + half)
             snapshot.append_color(band_color(dark), Graphene.Rect().init(x0, top, x1 - x0, height))
 
+        # Game mode periods: a bar with round ends in the margin above the plot, so it
+        # never hides a line or a failsafe band. A single step still gets a dot.
+        lane_y = top - LANE_WIDTH / 2 - 5
+        cap = LANE_WIDTH / 2
+        for first, last in chart.episodes(self.games[:n]):
+            x0 = max(left + cap, chart.x_of(first, n, self.slots, box) - half + cap)
+            x1 = min(left + width - cap, chart.x_of(last, n, self.slots, box) + half - cap)
+            if x1 - x0 < 1:
+                _circle(snapshot, (x0 + x1) / 2, lane_y, cap, ink2)
+                continue
+            builder = Gsk.PathBuilder.new()
+            builder.move_to(x0, lane_y)
+            builder.line_to(x1, lane_y)
+            lane = Gsk.Stroke.new(LANE_WIDTH)
+            lane.set_line_cap(Gsk.LineCap.ROUND)
+            snapshot.append_stroke(builder.to_path(), lane, ink2)
+
         ends: list[tuple[float, float, str]] = []
         for key, name, colors in SERIES:
             values = self.data.get(key) or []
@@ -325,6 +347,29 @@ class LineKey(Gtk.Widget):
         snapshot.append_stroke(builder.to_path(), stroke, color)
 
 
+class LaneKey(Gtk.Widget):
+    """A short bar like the game mode periods above the plot."""
+
+    __gtype_name__ = "NawiewLaneKey"
+
+    def __init__(self):
+        super().__init__(valign=Gtk.Align.CENTER)
+
+    def do_measure(self, orientation, for_size):
+        size = 16 if orientation == Gtk.Orientation.HORIZONTAL else LANE_WIDTH
+        return size, size, -1, -1
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        strong = Adw.StyleManager.get_default().get_high_contrast()
+        builder = Gsk.PathBuilder.new()
+        builder.move_to(LANE_WIDTH / 2, LANE_WIDTH / 2)
+        builder.line_to(16 - LANE_WIDTH / 2, LANE_WIDTH / 2)
+        stroke = Gsk.Stroke.new(LANE_WIDTH)
+        stroke.set_line_cap(Gsk.LineCap.ROUND)
+        snapshot.append_stroke(builder.to_path(), stroke,
+                               _with_alpha(self.get_color(), 0.72 if strong else 0.62))
+
+
 class BandKey(Gtk.Widget):
     """A swatch in the colour of the failsafe periods."""
 
@@ -370,6 +415,10 @@ class Section(Gtk.Box):
         self.band_key.append(BandKey())
         self.band_key.append(Gtk.Label(label=FAILSAFE_ON))
         legend.append(self.band_key)
+        self.game_key = Gtk.Box(spacing=6, visible=False)
+        self.game_key.append(LaneKey())
+        self.game_key.append(Gtk.Label(label=GAME_ON))
+        legend.append(self.game_key)
         self.chart = HistoryChart(kind, height)
         self.summary = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label", "caption"])
         for w in (top_row, legend, self.chart, self.summary):
@@ -386,9 +435,11 @@ class Section(Gtk.Box):
             values = data.get(key) or []
             value = values[i] if i < len(values) else None
             label.set_label(f"{self.names[key]} {fmt_value(self.kind, value)}")
-        flags = self.chart.flags
-        on = i < len(flags) and flags[i] is True
-        self.when.set_label(chart.ago((n - 1 - i) * step) + (f", {FAILSAFE_ON}" if on else ""))
+        marks = [chart.ago((n - 1 - i) * step)]
+        for flags, name in ((self.chart.flags, FAILSAFE_ON), (self.chart.games, GAME_ON)):
+            if i < len(flags) and flags[i] is True:
+                marks.append(name)
+        self.when.set_label(", ".join(marks))
 
     def readout(self) -> str:
         """What the legend shows now, for a screen reader: "20 min temu: CPU 80°C, GPU 70°C"."""
@@ -405,11 +456,14 @@ class Section(Gtk.Box):
             means.append(f"{name} {fmt_value(self.kind, mean)}")
         text = (f"Najwyżej: {', '.join(highs)}. Średnio: {', '.join(means)}."
                 if highs else "")
-        flags = self.chart.flags
+        flags, games, step = self.chart.flags, self.chart.games, self.chart.step
         self.band_key.set_visible(bool(chart.episodes(flags)))
-        guard = chart.failsafe_summary(flags, self.chart.step) if self.kind == "temp" else None
-        if guard:
-            text = f"{text} {guard}".strip()
+        self.game_key.set_visible(bool(chart.episodes(games)))
+        # The failsafe goes with the temperatures, game mode with the fans it speeds up.
+        note = (chart.failsafe_summary(flags, step) if self.kind == "temp"
+                else chart.game_summary(games, step))
+        if note:
+            text = f"{text} {note}".strip()
         self.summary.set_label(text)
         self.chart.update_property([Gtk.AccessibleProperty.DESCRIPTION], [text])
 
@@ -495,10 +549,11 @@ class HistoryDialog(Adw.Dialog):
         failsafe = (reply.get("status") or {}).get("failsafe_temp")
         reference = (failsafe, f"Bezpiecznik {failsafe}°C") if failsafe else None
         flags = snap.get("failsafe")           # absent from a 1.0.3 service
+        games = snap.get("game")               # absent from a 1.0.6 service
         self.temp.chart.set_data({"cpu": snap["cpu_temp"], "gpu": snap["gpu_temp"]},
-                                 snap["slots"], snap["step"], reference, flags)
+                                 snap["slots"], snap["step"], reference, flags, games)
         self.rpm.chart.set_data({"cpu": snap["cpu_rpm"], "gpu": snap["gpu_rpm"]},
-                                snap["slots"], snap["step"], flags=flags)
+                                snap["slots"], snap["step"], flags=flags, games=games)
         intro = f"Ostatnie 30 minut, średnie z {snap['step']} sekund."
         if snap["age"] < snap["slots"] * snap["step"]:
             intro += f" Usługa zbiera dane {chart.since(snap['age'])}."

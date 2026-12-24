@@ -135,20 +135,20 @@ class WordingTests(unittest.TestCase):
     def test_csv_uses_polish_conventions(self):
         snap = {"step": 5, "slots": 360, "cpu_temp": [50.5, None, 91.0], "gpu_temp": [40.0, 41.2, 70.0],
                 "cpu_rpm": [2000, None, 5000], "gpu_rpm": [2500, 2600, 5769],
-                "failsafe": [False, None, True]}
+                "failsafe": [False, None, True], "game": [False, None, True]}
         text = chart.to_csv(snap, now=1000.0, fmt_time=lambda t: f"T{int(t)}")
         self.assertEqual(text.splitlines(), [
             "czas;temperatura CPU (°C);temperatura GPU (°C);obroty CPU (obr./min);"
-            "obroty GPU (obr./min);bezpiecznik",
-            "T990;50,5;40,0;2000;2500;nie",
-            "T995;;41,2;;2600;",
-            "T1000;91,0;70,0;5000;5769;tak",
+            "obroty GPU (obr./min);bezpiecznik;tryb gry",
+            "T990;50,5;40,0;2000;2500;nie;nie",
+            "T995;;41,2;;2600;;",
+            "T1000;91,0;70,0;5000;5769;tak;tak",
         ])
 
     def test_csv_from_a_service_without_failsafe_data(self):
         snap = {"step": 5, "slots": 360, "cpu_temp": [50.5], "gpu_temp": [40.0],
                 "cpu_rpm": [2000], "gpu_rpm": [2500]}
-        self.assertEqual(chart.to_csv(snap, 1000.0, str).splitlines()[1], "1000.0;50,5;40,0;2000;2500;")
+        self.assertEqual(chart.to_csv(snap, 1000.0, str).splitlines()[1], "1000.0;50,5;40,0;2000;2500;;")
 
     def test_failsafe_episodes(self):
         self.assertEqual(chart.episodes([]), [])
@@ -169,6 +169,23 @@ class WordingTests(unittest.TestCase):
         twice_now = [True] * 3 + [False] * 10 + [True] * 2
         self.assertEqual(chart.failsafe_summary(twice_now, 5),
                          "Bezpiecznik włączył się 2 razy, łącznie na 25 s. Działa teraz.")
+
+    def test_game_summary(self):
+        self.assertIsNone(chart.game_summary([], 5))
+        self.assertIsNone(chart.game_summary([None, False, False], 5))
+        once = [False] * 4 + [True] * 24 + [False] * 120
+        self.assertEqual(chart.game_summary(once, 5),
+                         "Tryb gry włączył się raz, na 2 min. Ostatni raz działał 10 min temu.")
+        self.assertEqual(chart.game_summary([True] * 3 + [None] * 10 + [True] * 2, 5),
+                         "Tryb gry włączył się 2 razy, łącznie na 25 s. Działa teraz.")
+
+    def test_lane_lines_up_with_the_sparkline(self):
+        flags = [False] * 12 + [True] * 12 + [False] * 23 + [True]     # last 4 minutes
+        spark = chart.sparkline([50.0] * len(flags), 0, 100, 360, 12)
+        text = chart.lane(flags, 360, 12)
+        self.assertEqual(len(text), len(spark))
+        self.assertEqual(text, " " * 27 + "━ ━")
+        self.assertEqual(chart.lane([], 360, 12), " " * 30)
 
     def test_no_dashes(self):
         texts = [chart.ago(s) for s in (0, 5, 60, 750)] + [chart.since(s) for s in (5, 500, 9000)]

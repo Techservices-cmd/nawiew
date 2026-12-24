@@ -175,6 +175,19 @@ def episodes(flags: Sequence[bool | None]) -> list[tuple[int, int]]:
     return runs
 
 
+def _runs_text(subject: str, runs: list[tuple[int, int]], n: int, step: float) -> str:
+    """"<subject> włączył się 2 razy, łącznie na 25 s. Działa teraz." for masculine subjects."""
+    total = duration(sum(last - first + 1 for first, last in runs) * step)
+    if len(runs) == 1:
+        text = f"{subject} włączył się raz, na {total}."
+    else:
+        text = f"{subject} włączył się {len(runs)} razy, łącznie na {total}."
+    last = runs[-1][1]
+    if last == n - 1:
+        return text + " Działa teraz."
+    return text + f" Ostatni raz działał {ago((n - 1 - last) * step)}."
+
+
 def failsafe_summary(flags: Sequence[bool | None], step: float) -> str | None:
     """One sentence for the summary; None when the service sent no failsafe data."""
     if all(flag is None for flag in flags):
@@ -182,15 +195,23 @@ def failsafe_summary(flags: Sequence[bool | None], step: float) -> str | None:
     runs = episodes(flags)
     if not runs:
         return "Bezpiecznik się nie włączał."
-    total = duration(sum(last - first + 1 for first, last in runs) * step)
-    if len(runs) == 1:
-        text = f"Bezpiecznik włączył się raz, na {total}."
-    else:
-        text = f"Bezpiecznik włączył się {len(runs)} razy, łącznie na {total}."
-    last = runs[-1][1]
-    if last == len(flags) - 1:
-        return text + " Działa teraz."
-    return text + f" Ostatni raz działał {ago((len(flags) - 1 - last) * step)}."
+    return _runs_text("Bezpiecznik", runs, len(flags), step)
+
+
+def game_summary(flags: Sequence[bool | None], step: float) -> str | None:
+    """Like failsafe_summary, but silent when game mode did not run: most people do not play."""
+    runs = episodes(flags)
+    return _runs_text("Tryb gry", runs, len(flags), step) if runs else None
+
+
+LANE = "━"
+
+
+def lane(flags: Sequence[bool | None], slots: int, group: int) -> str:
+    """Periods as text, aligned with sparkline(): a bar where any step of the group was on."""
+    padded = [None] * max(0, slots - len(flags)) + list(flags[-slots:])
+    return "".join(LANE if True in padded[i:i + group] else " "
+                   for i in range(0, slots, group))
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -207,7 +228,7 @@ def thousands(value: float) -> str:
 
 
 CSV_HEADER = ("czas;temperatura CPU (°C);temperatura GPU (°C);"
-              "obroty CPU (obr./min);obroty GPU (obr./min);bezpiecznik")
+              "obroty CPU (obr./min);obroty GPU (obr./min);bezpiecznik;tryb gry")
 
 
 def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
@@ -221,11 +242,12 @@ def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
 
     fields = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm")
     flags = snapshot.get("failsafe") or []      # absent from a 1.0.3 service
+    games = snapshot.get("game") or []          # absent from a 1.0.6 service
     n = len(snapshot["cpu_temp"])
     rows = [CSV_HEADER]
     for i in range(n):
         t = now - (n - 1 - i) * snapshot["step"]
-        flag = flags[i] if i < len(flags) else None
+        marks = [seq[i] if i < len(seq) else None for seq in (flags, games)]
         rows.append(";".join([fmt_time(t)] + [cell(snapshot[f][i]) for f in fields]
-                             + [cell(flag)]))
+                             + [cell(m) for m in marks]))
     return "\n".join(rows) + "\n"

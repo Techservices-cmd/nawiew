@@ -175,9 +175,10 @@ def format_history(snap: dict) -> str:
         when = _when(min((len(values) - 1 - last) * step, snap.get("age", 0)))
         lines.append(f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<13}"
                      f"{_plain(mean):>8}")
-    guard = chart.failsafe_summary(snap.get("failsafe") or [], step)
-    if guard:
-        lines += ["", guard]
+    notes = [text for text in (chart.failsafe_summary(snap.get("failsafe") or [], step),
+                               chart.game_summary(snap.get("game") or [], step)) if text]
+    if notes:
+        lines += ["", " ".join(notes)]
 
     group = max(1, round(60 / step))
     temp = chart.axis([snap["cpu_temp"], snap["gpu_temp"]], (10, 20, 50), 20)
@@ -190,6 +191,9 @@ def format_history(snap: dict) -> str:
         spark = chart.sparkline(snap[field], lo, hi, slots, group)
         width = len(spark)
         lines.append(f"{name:14}{spark}  skala {_plain(lo)}-{_plain(hi)}")
+    games = snap.get("game") or []
+    if chart.episodes(games):
+        lines.append(f"{'Tryb gry':14}{chart.lane(games, slots, group)}")
     start = f"{minutes} min temu"
     lines.append(f"{'':14}{start:<{max(len(start) + 1, width - 5)}}teraz")
     return "\n".join(lines)

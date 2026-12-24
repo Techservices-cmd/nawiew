@@ -18,9 +18,13 @@ from nawiew.hardware import FanMode, MockBackend
 from nawiew.history import FIELDS, History
 
 
-def status(cpu_temp=50.0, gpu_temp=40.0, cpu_rpm=2000, gpu_rpm=2500, failsafe=False) -> dict:
-    return {"cpu": {"temp": cpu_temp, "rpm": cpu_rpm}, "gpu": {"temp": gpu_temp, "rpm": gpu_rpm},
-            "failsafe_active": failsafe}
+def status(cpu_temp=50.0, gpu_temp=40.0, cpu_rpm=2000, gpu_rpm=2500, failsafe=False,
+           game=None) -> dict:
+    out = {"cpu": {"temp": cpu_temp, "rpm": cpu_rpm}, "gpu": {"temp": gpu_temp, "rpm": gpu_rpm},
+           "failsafe_active": failsafe}
+    if game is not None:
+        out["game"] = {"active": game, "name": "Celeste" if game else None}
+    return out
 
 
 class HistoryTests(unittest.TestCase):
@@ -109,6 +113,18 @@ class HistoryTests(unittest.TestCase):
         h.add({"cpu": {"temp": 50.0, "rpm": 2000}}, 1000.0)
         self.assertEqual(h.snapshot(1000.0)["failsafe"], [None])
 
+    def test_one_second_of_game_mode_marks_the_whole_step(self):
+        h = History(step=5, keep=60)
+        for t in range(1000, 1015):
+            h.add(status(game=t in (1005, 1006)), float(t))
+        self.assertEqual(h.snapshot(1014.0)["game"], [False, True, False])
+
+    def test_status_from_a_service_without_game_mode_is_a_gap(self):
+        h = History(step=5, keep=60)
+        h.add(status(), 1000.0)
+        h.add({**status(), "game": "zepsute"}, 1001.0)
+        self.assertEqual(h.snapshot(1001.0)["game"], [None])
+
     def test_values_are_rounded_for_the_wire(self):
         h = History(step=5, keep=60)
         h.add(status(cpu_temp=50.04, cpu_rpm=2000), 1000.0)
@@ -162,7 +178,7 @@ class SavedHistoryTests(unittest.TestCase):
         h.add(status(cpu_temp=70.0), 1005.0)     # the step is flushed
         self.assertEqual(h.snapshot(1005.5)["cpu_temp"], [60.0, 70.0])
         self.assertEqual([b for b, _ in h._samples], [200])    # one entry per step
-        self.assertEqual(h.dump()["samples"][0], [200, [60.0, 40.0, 2000, 2500, False]])
+        self.assertEqual(h.dump()["samples"][0], [200, [60.0, 40.0, 2000, 2500, False, None]])
 
     def test_steps_older_than_the_window_are_dropped(self):
         data = filled().dump()                   # steps 200-205, window of 12
@@ -180,12 +196,34 @@ class SavedHistoryTests(unittest.TestCase):
 
     def test_fields_are_matched_by_name(self):
         data = filled().dump()
-        data["fields"] = ["cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "fan_x"]   # no failsafe
+        data["fields"] = ["cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "fan_x", "fan_y"]
         h = History(step=5, keep=60)
         self.assertEqual(h.load(data, 1030.0), 6)
         snap = h.snapshot(1030.0)
         self.assertEqual(snap["cpu_temp"][0], 2.0)
         self.assertEqual(snap["failsafe"], [None] * 6)
+        self.assertEqual(snap["game"], [None] * 6)
+
+    def test_a_file_saved_by_1_0_6_has_no_game_mode(self):
+        h = History(step=5, keep=60)
+        for t in range(1000, 1030):
+            h.add(status(cpu_temp=float(t - 1000), game=True), float(t))
+        data = h.dump()
+        data["fields"] = data["fields"][:5]
+        data["samples"] = [[b, values[:5]] for b, values in data["samples"]]
+        restored = History(step=5, keep=60)
+        self.assertEqual(restored.load(data, 1030.0), 6)
+        snap = restored.snapshot(1030.0)
+        self.assertEqual(snap["failsafe"], [False] * 6)
+        self.assertEqual(snap["game"], [None] * 6)
+
+    def test_game_mode_survives_a_restart(self):
+        h = History(step=5, keep=60)
+        for t in range(1000, 1030):
+            h.add(status(game=1010 <= t < 1020), float(t))
+        restored = History(step=5, keep=60)
+        restored.load(json.loads(json.dumps(h.dump())), 1030.0)
+        self.assertEqual(restored.snapshot(1030.0)["game"], [False, False, True, True, False, False])
 
     def test_a_bad_age_falls_back_to_the_oldest_step(self):
         data = filled().dump()
@@ -209,10 +247,11 @@ class SavedHistoryTests(unittest.TestCase):
             broken(samples=[[200, [1.0, 2.0]]]),                       # too few values
             broken(samples=[[True, samples[0][1]]]),                   # bool as a step
             broken(samples=[[201, samples[0][1]], [200, samples[1][1]]]),   # out of order
-            broken(samples=[[200, ["50", 40.0, 2000, 2500, False]]]),
-            broken(samples=[[200, [True, 40.0, 2000, 2500, False]]]),
-            broken(samples=[[200, [float("nan"), 40.0, 2000, 2500, False]]]),
-            broken(samples=[[200, [50.0, 40.0, 2000, 2500, 1]]]),       # failsafe must be bool
+            broken(samples=[[200, ["50", 40.0, 2000, 2500, False, None]]]),
+            broken(samples=[[200, [True, 40.0, 2000, 2500, False, None]]]),
+            broken(samples=[[200, [float("nan"), 40.0, 2000, 2500, False, None]]]),
+            broken(samples=[[200, [50.0, 40.0, 2000, 2500, 1, None]]]),     # failsafe must be bool
+            broken(samples=[[200, [50.0, 40.0, 2000, 2500, False, 1]]]),    # game too
         ]
         for data in cases:
             with self.subTest(data=data):

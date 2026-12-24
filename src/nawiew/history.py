@@ -4,7 +4,7 @@ nawiewd adds every status it computes; the window asks for a snapshot. Samples a
 averaged over STEP_SECONDS, so half an hour is 360 points per field. Time comes from
 the wall clock: a suspended laptop leaves a gap instead of joining the two ends.
 "failsafe" is True for a step in which the failsafe held the fans at maximum at any
-moment, so even a short episode stays visible.
+moment, so even a short episode stays visible. "game" works the same way for game mode.
 
 nawiewd saves the steps when it stops and takes them back when it starts, so a restart
 or a package upgrade leaves a short gap instead of an empty chart.
@@ -22,7 +22,8 @@ log = logging.getLogger(__name__)
 
 STEP_SECONDS = 5
 KEEP_SECONDS = 30 * 60
-FIELDS = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "failsafe")
+FIELDS = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "failsafe", "game")
+FLAGS = ("failsafe", "game")         # True for a step if it was on at any moment
 FILE_FORMAT = 1
 MAX_FILE_BYTES = 1 << 20
 MAX_SAVED_STEPS = 10_000
@@ -54,7 +55,7 @@ def _parse(data, step: float) -> list[tuple[int, tuple]] | None:
         values = []
         for field in FIELDS:
             value = saved[where[field]] if field in where else None
-            ok = isinstance(value, bool) if field == "failsafe" else _number(value)
+            ok = isinstance(value, bool) if field in FLAGS else _number(value)
             if value is not None and not ok:
                 return None
             values.append(value)
@@ -72,6 +73,8 @@ def _values(status: dict) -> tuple:
         out.append(fan.get("rpm"))
     active = status.get("failsafe_active")
     out.append(None if active is None else bool(active))
+    game = status.get("game")             # absent before 1.0.6
+    out.append(bool(game.get("active")) if isinstance(game, dict) else None)
     return tuple(out)
 
 
@@ -108,7 +111,7 @@ class History:
             if not self._counts[i]:
                 out.append(None)
                 continue
-            if field == "failsafe":
+            if field in FLAGS:
                 out.append(self._sums[i] > 0)
                 continue
             mean = self._sums[i] / self._counts[i]

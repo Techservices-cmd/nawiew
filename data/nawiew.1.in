@@ -116,15 +116,17 @@ Ctrl+C kończy.
 .BR historia ", " history
 Temperatury i obroty z ostatnich 30 minut, ze średnimi z 5 sekund:
 wartości teraz, najwyższe i średnie, przebieg każdej wartości w jednej linii oraz okresy działania
-bezpiecznika.
+bezpiecznika i trybu gry.
 Historię zbiera usługa, więc obejmuje też czas bez okna i bez terminala.
 Usługa zapisuje ją przy zatrzymaniu i wczytuje przy starcie, więc restart usługi
 albo aktualizacja paczki zostawia tylko przerwę w danych.
 .RS
 .TP
 .B \-\-csv
-Dane w formacie CSV: średniki, przecinek dziesiętny i kolumna
+Dane w formacie CSV: średniki, przecinek dziesiętny i kolumny
 .I bezpiecznik
+oraz
+.I tryb gry
 z wartościami
 .B tak
 albo
