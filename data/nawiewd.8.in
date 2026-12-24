@@ -25,7 +25,8 @@ nawiewd \- usługa sterująca wentylatorami laptopa Acer Nitro 5 AN515\-45
 .SH OPIS
 .B nawiewd
 co sekundę czyta temperatury CPU i GPU, ustawia wentylatory według wybranego trybu,
-pilnuje bezpiecznika i zbiera historię z ostatnich 30 minut.
+pilnuje bezpiecznika, sprawdza, czy wentylatory się kręcą, i zbiera historię
+z ostatnich 30 minut.
 Ustawienia zapisuje w pliku stanu i przywraca po restarcie.
 .PP
 Co 5 sekund przegląda też listę procesów zwykłych użytkowników w

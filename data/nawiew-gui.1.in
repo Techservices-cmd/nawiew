@@ -29,7 +29,8 @@ co tryb gry zmienił.
 Listę skrótów pokazuje Ctrl+?.
 .PP
 W trybie działania w tle aplikacja startuje po zalogowaniu bez okna i wysyła
-powiadomienie, gdy włączy się bezpiecznik.
+powiadomienie, gdy włączy się bezpiecznik albo gdy wentylator stoi, choć powinien
+się kręcić.
 Zamknięcie okna wtedy je chowa, a Ctrl+Q kończy aplikację.
 .PP
 Menu ikony (prawy przycisk myszy na ikonie w doku albo na liście aplikacji) ma

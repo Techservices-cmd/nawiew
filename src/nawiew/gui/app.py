@@ -21,7 +21,7 @@ from .. import __version__, diagnostics, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
 from . import autostart, gamemode, launch  # noqa: E402
-from .alerts import failsafe_notice  # noqa: E402
+from .alerts import failsafe_notice, stall_notice  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
 
@@ -182,6 +182,7 @@ class NawiewApp(Adw.Application):
     def do_shutdown(self) -> None:
         self._stop_waiting()
         self.withdraw_notification("failsafe")
+        self.withdraw_notification("fan-stall")
         self.conn.close()
         Adw.Application.do_shutdown(self)
 
@@ -201,6 +202,19 @@ class NawiewApp(Adw.Application):
         notification.set_body(body)
         notification.set_priority(Gio.NotificationPriority.HIGH)
         self.send_notification("failsafe", notification)
+
+    def notify_stall(self, change: str, status: dict) -> None:
+        """Tell the user about a stalled fan, like notify_failsafe; the banner says it in the window."""
+        if change == "ended":
+            self.withdraw_notification("fan-stall")
+            return
+        if self.window is not None and self.window.is_active():
+            return
+        title, body = stall_notice(status)
+        notification = Gio.Notification.new(title)
+        notification.set_body(body)
+        notification.set_priority(Gio.NotificationPriority.HIGH)
+        self.send_notification("fan-stall", notification)
 
     # ----- dialogs --------------------------------------------------------
 
@@ -252,7 +266,8 @@ class NawiewApp(Adw.Application):
         if autostart.available() and not self.demo:
             background.set_subtitle(
                 "Po zalogowaniu Nawiew startuje bez okna, a zamknięte okno działa dalej. "
-                "Dzięki temu powiadomienie o bezpieczniku przychodzi zawsze. "
+                "Dzięki temu powiadomienia o bezpieczniku i zatrzymanym wentylatorze "
+                "przychodzą zawsze. "
                 "Całkiem zamyka go „Zakończ” w menu.")
         else:
             background.set_subtitle("Dostępne w Nawiew zainstalowanym z paczki.")

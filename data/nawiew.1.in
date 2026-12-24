@@ -185,6 +185,15 @@ Gdy CPU albo GPU osiągnie próg (domyślnie 90\(deC), usługa ustawia oba wenty
 na maksimum i trzyma je tam, aż temperatura spadnie o 10\(deC poniżej progu.
 Gdy przez 5 sekund nie ma żadnego odczytu temperatury, usługa oddaje wentylatory
 firmware.
+.SH ZATRZYMANY WENTYLATOR
+Gdy usługa sama ustawia obroty (Max, Custom, programowy CoolBoost), a wentylator
+z mocą co najmniej 40% przez 20 sekund pokazuje 0 obr./min,
+.B status
+dopisuje ostrzeżenie, a usługa zapisuje je w dzienniku.
+Ostrzeżenie znika, gdy wentylator znowu się kręci.
+W trybie Auto obrotami rządzi firmware, które może zatrzymać chłodny wentylator,
+więc tam usługa tego nie sprawdza.
+Bezpiecznik działa dalej niezależnie od ostrzeżenia.
 .SH TRYB GRY
 Gdy działa gra albo wymagający program, usługa włącza mocniejsze chłodzenie:
 procesor i karta graficzna dłużej utrzymują wysokie taktowanie, a gra działa

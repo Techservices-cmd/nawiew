@@ -190,6 +190,7 @@ class MockBackend:
         self.freeze = False
         self.fail_sensors = False
         self.fail_writes = False
+        self.stuck: set[str] = set()      # fans that read 0 rpm whatever they are told
         self._rng = random.Random(seed)
         self._last = clock()
         self._t = 0.0
@@ -227,7 +228,7 @@ class MockBackend:
                      cpu_duty=self.duties["cpu"], gpu_duty=self.duties["gpu"],
                      coolboost=self.coolboost if self.hw_coolboost else None)
         for fan in FANS:
-            rpm = MAX_RPM[fan] * self.effective_duty(fan) / 100.0
+            rpm = 0.0 if fan in self.stuck else MAX_RPM[fan] * self.effective_duty(fan) / 100.0
             setattr(r, f"{fan}_rpm", int(round(rpm / 10.0) * 10))
         if not self.fail_sensors:
             r.cpu_temp = round(self.temps["cpu"], 1)

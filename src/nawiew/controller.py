@@ -15,12 +15,26 @@ log = logging.getLogger(__name__)
 FAILSAFE_HYSTERESIS = 10      # degC below the threshold before the failsafe lets go
 SENSOR_FAILURE_LIMIT = 5      # ticks without any temperature before falling back to Auto
 CROSS_COUPLING = 5.0          # degC: each fan also follows the other chip, minus this
+STALL_DUTY = 40               # %: below this a fan may stand still (fan stop, low Custom)
+STALL_SECONDS = 20            # 0 rpm this long at STALL_DUTY or more: the fan is stalled
 
 MODE_NAMES = {FanMode.AUTO: "auto", FanMode.MAX: "max", FanMode.CUSTOM: "custom"}
 
 NO_DRIVER = ("Nie znaleziono sterownika wentylatorów. Uruchom instalator albo sprawdź, "
              "czy moduł acer_wmi lub acer_nitro_fan jest załadowany.")
 NO_SENSORS = "Brak odczytu temperatury. Wentylatory wróciły do trybu Auto (sterowanie firmware)."
+
+
+def stall_text(stalled: dict[str, int]) -> str:
+    """The warning for fans that stand still although they should spin."""
+    if len(stalled) == 1:
+        fan, duty = next(iter(stalled.items()))
+        return (f"Wentylator {fan.upper()} stoi, choć powinien kręcić się z mocą {duty}%. "
+                "Sprawdź, czy nic go nie blokuje, i wyczyść wloty powietrza. "
+                "Bezpiecznik dalej pilnuje temperatury.")
+    return ("Wentylatory CPU i GPU stoją, choć powinny się kręcić. "
+            "Sprawdź, czy nic ich nie blokuje, i wyczyść wloty powietrza. "
+            "Bezpiecznik dalej pilnuje temperatury.")
 
 
 class Controller:
@@ -49,6 +63,9 @@ class Controller:
         self._written_coolboost: bool | None = None
         self._targets: dict[str, tuple[FanMode, int | None]] = {}
         self._game = games.idle_info()
+        self._rpm_works = False                       # the driver has reported a spinning fan
+        self._stall_since: dict[str, float | None] = {fan: None for fan in FANS}
+        self._stalled: dict[str, int] = {}            # fan: the duty it should spin at
 
     # ----- setters -------------------------------------------------------
 
@@ -131,6 +148,36 @@ class Controller:
             return "software"
         return "hardware"
 
+    def _check_stall(self, r: Readings, now: float) -> None:
+        """Notice a fan that reads 0 rpm while it should clearly spin.
+
+        Only where Nawiew sets the speed (Max, Custom, software CoolBoost): in Auto the
+        firmware may stop a cool fan whatever pwm reads. And only once the driver has
+        shown a spinning fan, as some report 0 for every fan.
+        """
+        for fan in FANS:
+            rpm = getattr(r, f"{fan}_rpm")
+            if rpm is not None and rpm > 0:
+                self._rpm_works = True
+        for fan in FANS:
+            rpm, mode = getattr(r, f"{fan}_rpm"), r.mode(fan)
+            duty = {FanMode.MAX: 100, FanMode.CUSTOM: r.duty(fan)}.get(mode)
+            if not (self._rpm_works and rpm == 0 and duty is not None and duty >= STALL_DUTY):
+                if fan in self._stalled and rpm:
+                    log.warning("The %s fan spins again", fan)
+                elif fan in self._stalled:
+                    log.warning("The %s fan is no longer checked, the firmware runs it", fan)
+                self._stall_since[fan] = None
+                self._stalled.pop(fan, None)
+                continue
+            since = self._stall_since[fan]
+            if since is None:
+                self._stall_since[fan] = now
+            elif now - since >= STALL_SECONDS:
+                if fan not in self._stalled:
+                    log.error("The %s fan stands still at %d%% duty", fan, duty)
+                self._stalled[fan] = duty
+
     def _hottest(self, r: Readings) -> float | None:
         temps = [t for t in (r.cpu_temp, r.gpu_temp) if t is not None]
         return max(temps) if temps else None
@@ -198,6 +245,7 @@ class Controller:
 
             r = self.backend.read()
             self._readings = r
+            self._check_stall(r, now)
 
             hottest = self._hottest(r)
             if hottest is None:
@@ -255,6 +303,8 @@ class Controller:
                 error = NO_SENSORS
             elif self._write_error:
                 error = self._write_error
+            elif self._stalled:
+                error = stall_text(self._stalled)
 
             def fan(name: str) -> dict:
                 mode = r.mode(name)
@@ -277,6 +327,7 @@ class Controller:
                 "hw_coolboost_available": bool(b and b.has_hw_coolboost),
                 "failsafe_temp": s.failsafe_temp,
                 "failsafe_active": self._failsafe,
+                "fans_stalled": sorted(self._stalled),
                 "game_detect": s.game_detect,
                 "game_cooling": s.game_cooling,
                 "game_apps": list(s.game_apps),

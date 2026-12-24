@@ -8,7 +8,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
 from . import gamemode  # noqa: E402
-from .alerts import failsafe_change  # noqa: E402
+from .alerts import failsafe_change, stall_change  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .gauge import Gauge, Rotor  # noqa: E402
 from .history_view import HistoryDialog  # noqa: E402
@@ -350,10 +350,13 @@ class NawiewWindow(Adw.ApplicationWindow):
 
     def _on_status(self, _conn, status: dict) -> None:
         change = failsafe_change(self.status, status)
+        stall = stall_change(self.status, status)
         self.status = status
         self._apply_status(status)
         if change:
             self.get_application().notify_failsafe(change, status)
+        if stall:
+            self.get_application().notify_stall(stall, status)
 
     def _apply_status(self, st: dict) -> None:
         self._updating = True
