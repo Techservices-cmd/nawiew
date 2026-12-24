@@ -20,7 +20,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import __version__, diagnostics, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
-from . import autostart, launch  # noqa: E402
+from . import autostart, gamemode, launch  # noqa: E402
 from .alerts import failsafe_notice  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
@@ -37,6 +37,7 @@ def start_demo_service() -> str:
     from .. import state
     from ..controller import Controller
     from ..daemon import Daemon
+    from ..games import GameWatch
     from ..hardware import MockBackend
 
     tmpdir = tempfile.mkdtemp(prefix="nawiew-demo-")
@@ -45,7 +46,8 @@ def start_demo_service() -> str:
     controller = Controller(MockBackend(), state.Settings(), None)
 
     def run() -> None:
-        daemon = Daemon(controller, sock, lambda *_: True)
+        # Game mode only reads /proc; no power profile, the simulator changes nothing real.
+        daemon = Daemon(controller, sock, lambda *_: True, games=GameWatch())
         asyncio.run(daemon.run())
 
     threading.Thread(target=run, name="demo-service", daemon=True).start()
@@ -243,6 +245,8 @@ class NawiewApp(Adw.Application):
         engine.connect("notify::selected", lambda row, _p: send(
             {"cmd": "set_settings", "coolboost_engine": ENGINE_NAMES[row.get_selected()]}))
 
+        page.add(self._game_preferences(dialog, st, send))
+
         alerts = Adw.PreferencesGroup(title="Powiadomienia")
         background = Adw.SwitchRow(title="Działanie w tle", active=autostart.is_enabled())
         if autostart.available() and not self.demo:
@@ -257,6 +261,92 @@ class NawiewApp(Adw.Application):
         alerts.add(background)
         page.add(alerts)
         dialog.present(self.window)
+
+    def _game_preferences(self, dialog: Adw.PreferencesDialog, st: dict | None,
+                          send) -> Adw.PreferencesGroup:
+        group = Adw.PreferencesGroup(title="Tryb gry", description=gamemode.GROUP_TEXT)
+        if not gamemode.supported(st):
+            group.set_description(gamemode.OLD_SERVICE if st else
+                                  "Dostępny po połączeniu z usługą.")
+            return group
+
+        # The choice is shown as the subtitle: on the right it would be cut short.
+        detect = Adw.ComboRow(title="Włączaj tryb gry", use_subtitle=True,
+                              model=Gtk.StringList.new(
+                                  [label for _value, label in gamemode.DETECT_CHOICES]))
+        names = [value for value, _label in gamemode.DETECT_CHOICES]
+        detect.set_selected(names.index(st["game_detect"]))
+        detect.connect("notify::selected", lambda row, _p: send(
+            {"cmd": "set_settings", "game_detect": names[row.get_selected()]}))
+        group.add(detect)
+
+        cooling = Adw.ComboRow(title="Wentylatory w trybie gry, gdy wybrany jest Auto",
+                               use_subtitle=True, model=Gtk.StringList.new(
+                                   [label for _value, label in gamemode.COOLING_CHOICES]))
+        kinds = [value for value, _label in gamemode.COOLING_CHOICES]
+        cooling.set_selected(kinds.index(st["game_cooling"]))
+        cooling.connect("notify::selected", lambda row, _p: send(
+            {"cmd": "set_settings", "game_cooling": kinds[row.get_selected()]}))
+        group.add(cooling)
+
+        if "game_power" in st:
+            power = Adw.SwitchRow(
+                title="Profil zasilania Wydajność", active=st["game_power"],
+                subtitle="Na czas trybu gry, jeśli działa power-profiles-daemon. "
+                         "Po grze profil wraca sam. Gdy Wydajność jest już włączona, "
+                         "nic się nie zmienia.")
+            power.connect("notify::active", lambda row, _p: send(
+                {"cmd": "set_settings", "game_power": row.get_active()}))
+            group.add(power)
+
+        apps_row = Adw.ExpanderRow(title="Twoje wymagające programy")
+        entry = Adw.EntryRow(title="Dodaj program, na przykład blender",
+                             show_apply_button=True)
+        apps_row.add_row(entry)
+        rows: list[Adw.ActionRow] = []
+        apps = list(st["game_apps"])
+
+        def show(new_apps: list[str]) -> None:
+            nonlocal apps
+            apps = list(new_apps)
+            apps_row.set_subtitle(GLib.markup_escape_text(gamemode.apps_subtitle(apps)))
+            for row in rows:
+                apps_row.remove(row)
+            rows.clear()
+            for name in apps:
+                row = Adw.ActionRow(title=name, use_markup=False)
+                remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                    tooltip_text="Usuń z listy", css_classes=["flat"])
+                remove.update_property([Gtk.AccessibleProperty.LABEL], [f"Usuń {name}"])
+                remove.connect("clicked", lambda _b, n=name: change(gamemode.remove_app(apps, n)))
+                row.add_suffix(remove)
+                apps_row.add_row(row)
+                rows.append(row)
+
+        def change(new_apps: list[str]) -> None:
+            def done(reply: dict) -> None:
+                if reply.get("ok"):
+                    show(reply["status"].get("game_apps", new_apps))
+                else:
+                    dialog.add_toast(Adw.Toast(title=GLib.markup_escape_text(
+                        reply.get("error", "Nie udało się zapisać listy.")), timeout=6))
+            self.conn.request({"cmd": "set_settings", "game_apps": new_apps}, done)
+
+        def add(_entry) -> None:
+            new_apps, error = gamemode.add_app(apps, entry.get_text())
+            if error:
+                entry.add_css_class("error")
+                dialog.add_toast(Adw.Toast(title=GLib.markup_escape_text(error), timeout=6))
+                return
+            entry.remove_css_class("error")
+            entry.set_text("")
+            change(new_apps)
+
+        entry.connect("apply", add)
+        entry.connect("changed", lambda e: e.remove_css_class("error"))
+        show(apps)
+        group.add(apps_row)
+        return group
 
     def _on_background_toggled(self, row, _pspec) -> None:
         on = row.get_active()

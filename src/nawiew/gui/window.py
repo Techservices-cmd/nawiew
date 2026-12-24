@@ -7,6 +7,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
+from . import gamemode  # noqa: E402
 from .alerts import failsafe_change  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .gauge import Gauge, Rotor  # noqa: E402
@@ -137,6 +138,16 @@ class NawiewWindow(Adw.ApplicationWindow):
         controls.append(heading)
         controls.append(self.modes)
         controls.append(self.mode_hint)
+
+        # Game mode: shown only while a game or a demanding program runs.
+        self.game_label = Gtk.Label(xalign=0, wrap=True, hexpand=True)
+        game_box = Gtk.Box(spacing=10)
+        game_box.append(Gtk.Image(icon_name="input-gaming-symbolic", valign=Gtk.Align.START,
+                                  margin_top=1))
+        game_box.append(self.game_label)
+        self.game_revealer = Gtk.Revealer(child=game_box,
+                                          transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN)
+        controls.append(self.game_revealer)
 
         # Auto: CoolBoost
         boost_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
@@ -369,7 +380,17 @@ class NawiewWindow(Adw.ApplicationWindow):
                          f"CPU {st['cpu'].get('target', '?')}%, GPU {st['gpu'].get('target', '?')}%.")
         else:
             boost_sub = "Gdy temperatura rośnie, podnosi obroty z wyprzedzeniem."
+        note = gamemode.boost_note(st)
+        if note:
+            boost_sub = note + (f" Obroty: CPU {st['cpu'].get('target', '?')}%, "
+                                f"GPU {st['gpu'].get('target', '?')}%."
+                                if engine == "software" else "")
         self.boost_row.set_subtitle(boost_sub)
+
+        game_text = gamemode.summary(st)
+        if game_text:
+            self.game_label.set_label(game_text)
+        self.game_revealer.set_reveal_child(game_text is not None)
 
         def extra(fan: str) -> str | None:
             if st["failsafe_active"]:

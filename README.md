@@ -148,6 +148,8 @@ nawiew gra --wykrywanie off             # tryb gry wyłączony
 
 Na czas trybu gry usługa przełącza też profil zasilania na Wydajność, w każdym trybie wentylatorów. Robi to przez `powerprofilesctl launch` (power-profiles-daemon), więc po grze profil wraca sam, także gdy usługa się zatrzyma albo ulegnie awarii. Gdy Wydajność jest już włączona, usługa niczego nie zmienia. Wyłącza to `nawiew gra --profil off`.
 
+W aplikacji tryb gry ma własną grupę w ustawieniach (Ctrl+,): co go włącza, co robi z wentylatorami, profil Wydajność i lista programów, z polem do dodawania i przyciskiem kosza przy każdej nazwie. Gdy tryb gry trwa, pod przełącznikiem trybów pojawia się zdanie, na przykład „Tryb gry: Cyberpunk2077. Wentylatory z CoolBoost, profil zasilania Wydajność.”, a po grze odliczanie do końca.
+
 Tryb gry nie zastępuje GameMode (`gamemoderun %command%` w Steam), który dostraja procesor i priorytety gry. Oba działają razem.
 
 ## Aplikacja
@@ -163,7 +165,7 @@ Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstal
 | Ctrl+1, Ctrl+2, Ctrl+3 | tryb Auto, Max, Custom |
 | Ctrl+B | włącz lub wyłącz CoolBoost |
 | Ctrl+H | historia temperatur i obrotów |
-| Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost, działanie w tle) |
+| Ctrl+, | ustawienia (próg bezpiecznika, silnik CoolBoost, tryb gry, działanie w tle) |
 | Ctrl+? | lista skrótów |
 | Ctrl+W | zamknij okno (w trybie w tle: schowaj) |
 | Ctrl+Q | zakończ |
