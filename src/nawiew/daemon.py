@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__, hardware, protocol, sdnotify, state
 from .args import new_parser
 from .controller import Controller
+from .games import SCAN_SECONDS, GameWatch
 from .history import History
 
 log = logging.getLogger("nawiewd")
@@ -58,8 +59,12 @@ class Daemon:
     def __init__(self, controller: Controller, socket_path: str | Path,
                  authorize: Authorizer = default_authorize, interval: float = 1.0,
                  find_backend: Callable[[], hardware.Backend | None] | None = None,
-                 history: History | None = None, history_path: str | Path | None = None):
+                 history: History | None = None, history_path: str | Path | None = None,
+                 games: GameWatch | None = None, scan_every: float = SCAN_SECONDS):
         self.controller = controller
+        self.games = games
+        self.scan_every = scan_every
+        self._next_scan = 0.0
         self.history = history if history is not None else History()
         self.history_path = Path(history_path) if history_path is not None else None
         self.socket_path = Path(socket_path)
@@ -140,6 +145,9 @@ class Daemon:
                 if backend is not None:
                     log.info("Fan driver found: %s", backend.label)
                     self.controller.backend = backend
+            if self.games is not None and loop.time() >= self._next_scan:
+                self._next_scan = loop.time() + self.scan_every
+                await self._scan_games()
             try:
                 status = await asyncio.to_thread(self.controller.tick)
             except Exception:  # never let the loop die, the watchdog would restart us
@@ -148,6 +156,15 @@ class Daemon:
             self.history.add(status, time.time())
             self._broadcast(status)
             sdnotify.notify("WATCHDOG=1")
+
+    async def _scan_games(self) -> None:
+        s = self.controller.settings
+        try:
+            info = await asyncio.to_thread(self.games.scan, s.game_detect, list(s.game_apps))
+        except Exception:  # the fans matter more than game mode
+            log.exception("Game detection error")
+            info = None
+        self.controller.set_game(info)
 
     # ----- clients -------------------------------------------------------
 
@@ -297,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
 
     controller = Controller(backend, settings, Path(args.state))
     daemon = Daemon(controller, args.socket, authorize, args.interval, finder,
-                    history_path=Path(args.state).with_name(HISTORY_FILE))
+                    history_path=Path(args.state).with_name(HISTORY_FILE), games=GameWatch())
 
     async def runner() -> None:
         loop = asyncio.get_running_loop()

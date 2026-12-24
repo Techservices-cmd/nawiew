@@ -38,7 +38,7 @@ _nawiew() {
         if [[ "$cur" == -* ]]; then
             words="--json --version --help"
         else
-            words="status auto max custom coolboost ustawienia settings watch historia history diagnostyka diagnostics"
+            words="status auto max custom coolboost ustawienia settings gra game watch historia history diagnostyka diagnostics"
         fi
     else
         case "$cmd" in
@@ -62,6 +62,14 @@ _nawiew() {
                     --silnik|--engine) words="auto hardware software" ;;
                     --bezpiecznik|--failsafe) words="$(echo {80..95})" ;;
                     *) words="--bezpiecznik --silnik --failsafe --engine --help" ;;
+                esac
+                ;;
+            gra|game)
+                case "$prev" in
+                    --wykrywanie|--detect) words="all games off" ;;
+                    --chlodzenie|--cooling) words="coolboost max" ;;
+                    --dodaj|--add|--usun|--remove) words="" ;;
+                    *) words="--wykrywanie --chlodzenie --dodaj --usun --detect --cooling --add --remove --help" ;;
                 esac
                 ;;
             historia|history)

@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import state
+from . import games, protocol, state
 from .curve import AdaptiveFan
 from .hardware import FANS, Backend, BackendError, FanMode, Readings
 
@@ -48,6 +48,7 @@ class Controller:
         self._written_duty: dict[str, int | None] = {fan: None for fan in FANS}
         self._written_coolboost: bool | None = None
         self._targets: dict[str, tuple[FanMode, int | None]] = {}
+        self._game = games.idle_info()
 
     # ----- setters -------------------------------------------------------
 
@@ -67,8 +68,14 @@ class Controller:
             raise ValueError("CoolBoost przyjmuje true albo false")
         self._update(coolboost=on)
 
+    def set_game(self, info: dict | None) -> None:
+        """What the game detection found; the next tick acts on it."""
+        with self._lock:
+            self._game = dict(info) if info else games.idle_info()
+
     def update_settings(self, **changes) -> None:
-        allowed = {"failsafe_temp", "coolboost_engine"}
+        allowed = {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling",
+                   "game_apps"}
         unknown = set(changes) - allowed
         if unknown:
             raise ValueError(f"nieznane ustawienie: {', '.join(sorted(unknown))}")
@@ -80,6 +87,12 @@ class Controller:
                                  f"{state.FAILSAFE_MIN}-{state.FAILSAFE_MAX}°C")
         if "coolboost_engine" in changes and changes["coolboost_engine"] not in state.ENGINES:
             raise ValueError("silnik CoolBoost: auto, hardware albo software")
+        if "game_detect" in changes and changes["game_detect"] not in state.GAME_DETECT:
+            raise ValueError("wykrywanie gier: all, games albo off")
+        if "game_cooling" in changes and changes["game_cooling"] not in state.GAME_COOLING:
+            raise ValueError("chłodzenie w trybie gry: coolboost albo max")
+        if "game_apps" in changes:
+            changes["game_apps"] = protocol.check_apps(changes["game_apps"])
         self._update(**changes)
 
     def _update(self, **changes) -> None:
@@ -93,10 +106,23 @@ class Controller:
 
     # ----- control loop --------------------------------------------------
 
+    def _game_effect(self) -> str | None:
+        """What game mode does to the fans right now: "coolboost", "max" or None.
+
+        Only in Auto: Max already cools fully, and Custom is a speed the user fixed.
+        """
+        s = self.settings
+        if not self._game.get("active") or s.game_detect == "off" or s.mode != "auto":
+            return None
+        if s.game_cooling == "coolboost" and s.coolboost:
+            return None                   # CoolBoost is on anyway
+        return s.game_cooling
+
     def _engine(self) -> str | None:
         """Which CoolBoost engine runs right now, or None."""
         s = self.settings
-        if s.mode != "auto" or not s.coolboost or self.backend is None:
+        boost = s.coolboost or self._game_effect() == "coolboost"
+        if s.mode != "auto" or not boost or self.backend is None:
             return None
         hw = self.backend.has_hw_coolboost
         if s.coolboost_engine == "software" or not hw:
@@ -115,7 +141,7 @@ class Controller:
 
         if self._sensor_failures >= SENSOR_FAILURE_LIMIT:
             return {fan: (FanMode.AUTO, None) for fan in FANS}, hw_boost
-        if self._failsafe or s.mode == "max":
+        if self._failsafe or s.mode == "max" or self._game_effect() == "max":
             return {fan: (FanMode.MAX, None) for fan in FANS}, hw_boost
         if s.mode == "custom":
             return {"cpu": (FanMode.CUSTOM, s.cpu), "gpu": (FanMode.CUSTOM, s.gpu)}, False
@@ -249,6 +275,11 @@ class Controller:
                 "hw_coolboost_available": bool(b and b.has_hw_coolboost),
                 "failsafe_temp": s.failsafe_temp,
                 "failsafe_active": self._failsafe,
+                "game_detect": s.game_detect,
+                "game_cooling": s.game_cooling,
+                "game_apps": list(s.game_apps),
+                "game": {**(self._game if s.game_detect != "off" else games.idle_info()),
+                         "effect": self._game_effect()},
                 "cpu": fan("cpu"),
                 "gpu": fan("gpu"),
                 "sys_temp": r.sys_temp,

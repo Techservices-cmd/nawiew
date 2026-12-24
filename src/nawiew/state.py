@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import tempfile
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -13,6 +13,10 @@ MODES = ("auto", "max", "custom")
 ENGINES = ("auto", "hardware", "software")
 FAILSAFE_MIN = 80
 FAILSAFE_MAX = 95
+GAME_DETECT = ("all", "games", "off")     # what starts game mode
+GAME_COOLING = ("coolboost", "max")       # what game mode does to the fans in Auto
+MAX_GAME_APPS = 32
+MAX_APP_NAME = 64
 
 
 @dataclass
@@ -23,12 +27,38 @@ class Settings:
     coolboost: bool = False
     failsafe_temp: int = 90
     coolboost_engine: str = "auto"
+    game_detect: str = "all"
+    game_cooling: str = "coolboost"
+    game_apps: list[str] = field(default_factory=list)
 
 
 def _clamp_int(value, low: int, high: int, default: int) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
     return int(min(max(round(value), low), high))
+
+
+def clean_app(name) -> str | None:
+    """A program name for the game mode list, or None if it cannot be one."""
+    if not isinstance(name, str):
+        return None
+    name = name.strip()
+    if (not name or len(name) > MAX_APP_NAME or not name.isprintable()
+            or "/" in name or "\\" in name):
+        return None
+    return name
+
+
+def clean_apps(raw) -> list[str]:
+    """The usable names from a list, without repeats (case ignored), at most MAX_GAME_APPS."""
+    if not isinstance(raw, list):
+        return []
+    found: dict[str, str] = {}
+    for item in raw:
+        name = clean_app(item)
+        if name is not None:
+            found.setdefault(name.casefold(), name)
+    return list(found.values())[:MAX_GAME_APPS]
 
 
 def sanitize(raw: dict) -> Settings:
@@ -43,6 +73,11 @@ def sanitize(raw: dict) -> Settings:
                                  d.failsafe_temp),
         coolboost_engine=(raw.get("coolboost_engine")
                           if raw.get("coolboost_engine") in ENGINES else d.coolboost_engine),
+        game_detect=(raw.get("game_detect")
+                     if raw.get("game_detect") in GAME_DETECT else d.game_detect),
+        game_cooling=(raw.get("game_cooling")
+                      if raw.get("game_cooling") in GAME_COOLING else d.game_cooling),
+        game_apps=clean_apps(raw.get("game_apps")),
     )
 
 

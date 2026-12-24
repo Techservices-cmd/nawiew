@@ -94,6 +94,34 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("80-95", err)
 
+    def test_game_command(self):
+        code, out, _ = self.run_cli("gra")
+        self.assertEqual(code, 0)
+        self.assertIn("Tryb gry:     gry, programy z Twojej listy i każde duże obciążenie", out)
+        self.assertIn("nic nie wykryto", out)
+        self.assertIn("pusta, dodaj program: nawiew gra --dodaj NAZWA", out)
+        try:
+            code, out, _ = self.run_cli("game", "--detect", "games", "--chlodzenie", "max",
+                                        "--dodaj", "Blender", "--add", "obs", "--dodaj",
+                                        "blender")
+            self.assertEqual(code, 0)
+            self.assertIn("Tryb gry:     gry i programy z Twojej listy", out)
+            self.assertIn("Wentylatory:  Max na czas trybu gry", out)
+            self.assertIn("Twoja lista:  Blender, obs", out)
+            code, out, err = self.run_cli("--json", "gra", "--usun", "BLENDER.exe",
+                                          "--remove", "steam")
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out)["game_apps"], ["obs"])
+            self.assertIn("„steam” nie ma na liście", err)
+            code, _, err = self.run_cli("gra", "--dodaj", "/usr/bin/blender")
+            self.assertEqual(code, 2)
+            self.assertIn("bez ukośników", err)
+            self.assertEqual(self.run_cli("gra", "--wykrywanie", "zawsze")[0], 2)
+        finally:
+            self.run_cli("gra", "--wykrywanie", "all", "--chlodzenie", "coolboost",
+                         "--usun", "obs", "--usun", "Blender")
+        self.assertEqual(json.loads(self.run_cli("--json", "gra")[1])["game_apps"], [])
+
     def test_usage_errors(self):
         self.assertEqual(self.run_cli("custom", "150")[0], 2)
         self.assertEqual(self.run_cli("custom", "abc")[0], 2)
@@ -224,6 +252,45 @@ class HistoryFormatTests(unittest.TestCase):
 
     def test_empty(self):
         self.assertIn("dopiero zaczęła", cli.format_history(snapshot(age=0)))
+
+
+
+def game_status(**game) -> dict:
+    info = {"active": True, "name": "Cyberpunk2077", "reason": "game", "since": 1000.0,
+            "cooldown": None, "effect": "coolboost", **game}
+    return {"mode": "auto", "game_detect": "all", "game_cooling": "coolboost",
+            "game_apps": ["Blender"], "game": info, "time": 1000.0 + 12 * 60}
+
+
+class GameFormatTests(unittest.TestCase):
+    def test_playing(self):
+        text = cli.format_game(game_status())
+        self.assertIn("Teraz:        Cyberpunk2077 (gra), od 12 min", text)
+        self.assertIn("Wentylatory:  CoolBoost na czas trybu gry", text)
+        self.assertIn("Twoja lista:  Blender", text)
+
+    def test_cooldown_and_other_reasons(self):
+        text = cli.format_game(game_status(name="cc1plus", reason="load", cooldown=40))
+        self.assertIn("cc1plus (duże obciążenie) już nie działa, tryb gry jeszcze 40 s", text)
+
+    def test_custom_mode_is_left_alone(self):
+        st = game_status(effect=None)
+        st["mode"] = "custom"
+        self.assertIn("bez zmian, bo wybrany jest tryb Custom", cli.format_game(st))
+        st["mode"] = "auto"
+        self.assertIn("CoolBoost, włączony na stałe", cli.format_game(st))
+
+    def test_status_mentions_game_mode(self):
+        st = {"backend_label": "symulator", "mode": "auto", "custom": {"cpu": 50, "gpu": 50},
+              "coolboost_active_engine": "hardware", "failsafe_temp": 90,
+              "failsafe_active": False, "sys_temp": None, "error": None,
+              "cpu": {"temp": 70, "rpm": 3000, "duty": None, "mode": "auto"},
+              "gpu": {"temp": 60, "rpm": 3100, "duty": None, "mode": "auto"},
+              "game": game_status(cooldown=15)["game"]}
+        self.assertIn("Tryb gry:     Cyberpunk2077, wentylatory CoolBoost, jeszcze 15 s "
+                      "po zakończeniu", cli.format_status(st))
+        st["game"] = {"active": False}
+        self.assertNotIn("Tryb gry", cli.format_status(st))
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ Zrzut z AN515-45 z prawdziwymi odczytami. Wygląd okna dopasowuje się do jasneg
 - Usługa `nawiewd` (systemd). Co sekundę czyta temperatury i ustawia wentylatory. Działa jako root, bo tylko root może pisać do sterownika.
 - Aplikacja „Nawiew” (GTK4 i libadwaita). Dwie tarcze z temperaturą CPU i GPU, obroty, przełącznik trybów, suwaki i CoolBoost.
 - Polecenie `nawiew`: to samo z terminala, także w formacie JSON.
+- Tryb gry: gdy działa gra albo wymagający program, wentylatory chłodzą mocniej, żeby procesor i karta graficzna nie zwalniały od temperatury.
 - Sterownik: domyślnie `acer_wmi` z jądra Ubuntu, w którym instalator włącza obsługę wentylatorów. Opcjonalnie własny moduł `acer_nitro_fan` (DKMS) i łatka do jądra, która dopisuje AN515-45 do listy obsługiwanych modeli.
 
 ## Instalacja
@@ -124,6 +125,29 @@ Silnik wybierzesz w ustawieniach aplikacji albo poleceniem `nawiew ustawienia --
 
 Bezpiecznik działa w każdym trybie, także w Custom. Gdy CPU albo GPU przekroczy próg (domyślnie 90°C, do wyboru 80-95°C), oba wentylatory idą na maksimum i zostają tam, aż temperatura spadnie o 10°C.
 
+## Tryb gry
+
+Gorący procesor i karta graficzna obniżają taktowanie, a gra traci wtedy klatki i płynność. Tryb gry chłodzi mocniej, zanim do tego dojdzie. Gdy usługa wykryje grę albo wymagający program, w trybie Auto włącza na ten czas CoolBoost (albo, do wyboru, tryb Max). Po zakończeniu gry trzyma mocniejsze chłodzenie jeszcze minutę, bo laptop stygnie, a potem wraca do zwykłej pracy. W trybach Max i Custom tryb gry niczego nie zmienia. Bezpiecznik działa niezależnie od niego.
+
+Co włącza tryb gry:
+
+- gra Steam, każdy program Windows uruchomiony przez Wine albo Proton (także z Lutris, Heroic i Bottles) oraz wszystko, co działa w gamescope;
+- program z Twojej listy, na przykład Blender, OBS albo DaVinci Resolve: `nawiew gra --dodaj blender`;
+- duże obciążenie, które trwa: średnio co najmniej 60% wszystkich wątków procesora przez 30 sekund, na przykład kompilacja albo renderowanie. Kończy się, gdy średnia spadnie poniżej 40%.
+
+Co 5 sekund usługa przegląda w tym celu listę procesów zwykłych użytkowników w `/proc`: nazwy programów, wiersze poleceń i zużyty czas procesora, czyli to, co widzi każdy użytkownik. Przegląd trwa około 12 ms. Niczego z tej listy nie zapisuje i nigdzie nie wysyła. W dzienniku usługi zostaje tylko nazwa wykrytej gry, na przykład `Game mode on: Cyberpunk2077 (game)`.
+
+```bash
+nawiew gra                              # co jest wykrywane i co działa teraz
+nawiew gra --dodaj blender --dodaj obs  # programy traktowane jak gra
+nawiew gra --usun obs
+nawiew gra --chlodzenie max             # na czas gry oba wentylatory na 100%
+nawiew gra --wykrywanie games           # tylko gry i programy z listy, bez obciążenia
+nawiew gra --wykrywanie off             # tryb gry wyłączony
+```
+
+Tryb gry nie zastępuje GameMode (`gamemoderun %command%` w Steam), który dostraja procesor i priorytety gry. Oba działają razem.
+
 ## Aplikacja
 
 Uruchom „Nawiew” z menu aplikacji albo poleceniem `nawiew-gui`. Bez zainstalowanej usługi możesz obejrzeć okno na symulatorze:
@@ -164,6 +188,7 @@ nawiew custom 50            # oba po 50%
 nawiew auto
 nawiew coolboost on
 nawiew ustawienia --bezpiecznik 85
+nawiew gra                  # tryb gry: co wykrywa i co działa teraz
 nawiew watch                # podgląd na żywo, Ctrl+C kończy
 nawiew historia             # ostatnie 30 minut: teraz, najwyżej, średnio, bezpiecznik
 nawiew historia --csv > historia.csv

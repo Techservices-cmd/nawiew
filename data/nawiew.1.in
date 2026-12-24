@@ -67,6 +67,41 @@ liczy obroty w usłudze według krzywej, a
 wybiera silnik sprzętowy, gdy jest dostępny.
 .RE
 .TP
+.BR gra ", " game
+Pokazuje stan trybu gry: co jest wykrywane, co działa teraz, co tryb gry robi
+z wentylatorami i listę Twoich programów.
+Opcje zmieniają ustawienia, opisane w części TRYB GRY:
+.RS
+.TP
+.BR \-\-wykrywanie ", " \-\-detect " \fBall\fP|\fBgames\fP|\fBoff\fP"
+Co włącza tryb gry.
+.B all
+(domyślnie): gry, programy z listy i każde długie, duże obciążenie procesora.
+.BR games :
+tylko gry i programy z listy.
+.BR off :
+tryb gry wyłączony.
+.TP
+.BR \-\-chlodzenie ", " \-\-cooling " \fBcoolboost\fP|\fBmax\fP"
+Co tryb gry robi z wentylatorami w trybie Auto.
+.B coolboost
+(domyślnie) włącza CoolBoost na czas gry,
+.B max
+ustawia oba wentylatory na 100%.
+.TP
+.BR \-\-dodaj ", " \-\-add " \fInazwa\fP"
+Dodaje program do listy wymagających, na przykład
+.BR blender .
+Nazwa to nazwa programu, bez ścieżki: wielkość liter i końcówka
+.I .exe
+nie mają znaczenia.
+Opcję można powtórzyć.
+.TP
+.BR \-\-usun ", " \-\-remove " \fInazwa\fP"
+Usuwa program z listy.
+Opcję można powtórzyć.
+.RE
+.TP
 .B watch
 Podgląd na żywo, odświeżany co sekundę.
 Ctrl+C kończy.
@@ -132,19 +167,38 @@ Gdy CPU albo GPU osiągnie próg (domyślnie 90\(deC), usługa ustawia oba wenty
 na maksimum i trzyma je tam, aż temperatura spadnie o 10\(deC poniżej progu.
 Gdy przez 5 sekund nie ma żadnego odczytu temperatury, usługa oddaje wentylatory
 firmware.
+.SH TRYB GRY
+Gdy działa gra albo wymagający program, usługa włącza mocniejsze chłodzenie:
+procesor i karta graficzna dłużej utrzymują wysokie taktowanie, a gra działa
+płynniej i równiej, bez spadków klatek od przegrzania.
+Tryb gry działa tylko w trybie Auto: Max i tak chłodzi najmocniej, a Custom to moc
+ustawiona przez Ciebie.
+Bezpiecznik działa niezależnie od trybu gry.
+.PP
+Co 5 sekund usługa przegląda listę procesów zwykłych użytkowników.
+Za grę uznaje grę Steam, każdy program Windows uruchomiony przez Wine albo Proton
+(także z Lutris, Heroic i Bottles) oraz wszystko, co działa w gamescope.
+Programy z listy rozpoznaje po nazwie.
+Duże obciążenie to średnio co najmniej 60% wszystkich wątków procesora przez
+30 sekund; kończy się, gdy średnia spadnie poniżej 40%.
+Po zakończeniu gry tryb gry działa jeszcze minutę, bo laptop stygnie.
+Usługa niczego z tej listy nie zapisuje i nigdzie nie wysyła.
 .SH UPRAWNIENIA
 Odczyt
 .RB ( status ,
 .BR watch ,
 .BR historia ,
-.BR diagnostyka )
-działa dla każdego użytkownika.
+.BR diagnostyka ,
+.B gra
+bez opcji) działa dla każdego użytkownika.
 Zmiany
 .RB ( auto ,
 .BR max ,
 .BR custom ,
 .BR coolboost ,
-.BR ustawienia )
+.BR ustawienia ,
+.B gra
+z opcjami)
 może wprowadzać root oraz członkowie grup
 .BR sudo ,
 .BR admin ,
@@ -186,6 +240,12 @@ CoolBoost w trybie Auto.
 .TP
 .B nawiew ustawienia \-\-bezpiecznik 85
 Bezpiecznik od 85\(deC.
+.TP
+.B nawiew gra \-\-dodaj blender
+Blender włącza tryb gry, tak jak gra.
+.TP
+.B nawiew gra \-\-wykrywanie games \-\-chlodzenie max
+Tryb gry tylko dla gier i programów z listy, z wentylatorami na 100%.
 .TP
 .B nawiew historia \-\-csv > historia.csv
 Ostatnie pół godziny do pliku dla arkusza.

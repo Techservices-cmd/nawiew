@@ -37,6 +37,22 @@ def _int_in(value, low: int, high: int, what: str) -> int:
     return value
 
 
+def check_apps(apps, error=ValueError) -> list[str]:
+    """The game mode list as sent, or `error` saying what is wrong with it."""
+    if not isinstance(apps, list):
+        raise error("game_apps: oczekiwano listy nazw programów")
+    if len(apps) > state.MAX_GAME_APPS:
+        raise error(f"game_apps: lista może mieć najwyżej {state.MAX_GAME_APPS} pozycje")
+    clean = []
+    for name in apps:
+        good = state.clean_app(name)
+        if good is None:
+            raise error(f"game_apps: nazwa programu to 1-{state.MAX_APP_NAME} znaków, "
+                        "bez ukośników")
+        clean.append(good)
+    return state.clean_apps(clean)
+
+
 def _only(req: dict, allowed: set[str]) -> None:
     extra = set(req) - allowed - {"cmd", "id"}
     if extra:
@@ -69,7 +85,7 @@ def validate_request(req: dict) -> dict:
         return {"cmd": cmd, "on": req["on"]}
 
     # set_settings
-    _only(req, {"failsafe_temp", "coolboost_engine"})
+    _only(req, {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling", "game_apps"})
     out: dict = {"cmd": cmd}
     if "failsafe_temp" in req:
         out["failsafe_temp"] = _int_in(req["failsafe_temp"], state.FAILSAFE_MIN,
@@ -78,6 +94,16 @@ def validate_request(req: dict) -> dict:
         if req["coolboost_engine"] not in state.ENGINES:
             raise ProtocolError("coolboost_engine: auto, hardware albo software")
         out["coolboost_engine"] = req["coolboost_engine"]
+    if "game_detect" in req:
+        if req["game_detect"] not in state.GAME_DETECT:
+            raise ProtocolError("game_detect: all, games albo off")
+        out["game_detect"] = req["game_detect"]
+    if "game_cooling" in req:
+        if req["game_cooling"] not in state.GAME_COOLING:
+            raise ProtocolError("game_cooling: coolboost albo max")
+        out["game_cooling"] = req["game_cooling"]
+    if "game_apps" in req:
+        out["game_apps"] = check_apps(req["game_apps"], ProtocolError)
     if len(out) == 1:
         raise ProtocolError("brak ustawień do zmiany")
     return out

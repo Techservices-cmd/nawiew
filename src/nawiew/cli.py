@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from . import __version__, diagnostics, protocol
+from . import __version__, diagnostics, games, protocol, state
 from .args import PolishArgumentParser, PolishHelpFormatter
 from .args import polish as _polish
 from .client import Client, DaemonError
@@ -13,6 +13,12 @@ from .gui import chart
 
 MODE_LABELS = {"auto": "Auto", "max": "Max", "custom": "Custom"}
 ENGINE_LABELS = {"hardware": "sprzętowy", "software": "programowy"}
+DETECT_LABELS = {"all": "gry, programy z Twojej listy i każde duże obciążenie",
+                 "games": "gry i programy z Twojej listy", "off": "wyłączony"}
+REASON_LABELS = {"game": "gra", "app": "z Twojej listy", "load": "duże obciążenie"}
+COOLING_LABELS = {"coolboost": "CoolBoost", "max": "Max"}
+OLD_GAME_SERVICE = ("Usługa nie zna jeszcze trybu gry, bo działa jej starsza wersja. "
+                    "Uruchom ją ponownie: sudo systemctl restart nawiew")
 
 
 def _num(value, unit: str, digits: int = 0) -> str:
@@ -42,11 +48,76 @@ def format_status(st: dict) -> str:
                      f"{_num(fan['rpm'], ' obr./min')}{extra}")
     if st.get("sys_temp") is not None:
         lines.append(f"Obudowa:      {_num(st['sys_temp'], '°C'):>11}")
+    game = st.get("game") or {}
+    if game.get("active"):
+        effect = game.get("effect")
+        text = game["name"] + (f", wentylatory {COOLING_LABELS[effect]}" if effect else "")
+        if game.get("cooldown") is not None:
+            text += f", jeszcze {game['cooldown']} s po zakończeniu"
+        lines.append(f"Tryb gry:     {text}")
     guard = "AKTYWNY, wentylatory na maksimum" if st["failsafe_active"] else "czuwa"
     lines.append(f"Bezpiecznik:  {st['failsafe_temp']}°C, {guard}")
     if st.get("error"):
         lines.append(f"Uwaga:        {st['error']}")
     return "\n".join(lines)
+
+
+def format_game(st: dict) -> str:
+    game = st["game"]
+    cooling = COOLING_LABELS[st["game_cooling"]]
+    lines = [f"Tryb gry:     {DETECT_LABELS[st['game_detect']]}"]
+    if game.get("active"):
+        what = f"{game['name']} ({REASON_LABELS.get(game['reason'], game['reason'])})"
+        if game.get("cooldown") is not None:
+            lines.append(f"Teraz:        {what} już nie działa, tryb gry jeszcze "
+                         f"{game['cooldown']} s, bo laptop stygnie")
+        else:
+            elapsed = (st.get("time") or time.time()) - (game.get("since") or time.time())
+            lines.append(f"Teraz:        {what}, {chart.since(max(elapsed, 0))}")
+        if game.get("effect"):
+            lines.append(f"Wentylatory:  {COOLING_LABELS[game['effect']]} na czas trybu gry")
+        elif st["mode"] != "auto":
+            lines.append(f"Wentylatory:  bez zmian, bo wybrany jest tryb "
+                         f"{MODE_LABELS.get(st['mode'], st['mode'])}. "
+                         "Tryb gry zmienia obroty tylko w trybie Auto.")
+        else:
+            lines.append("Wentylatory:  CoolBoost, włączony na stałe")
+    else:
+        if st["game_detect"] != "off":
+            lines.append("Teraz:        nic nie wykryto")
+        lines.append(f"Wentylatory:  {cooling} na czas trybu gry (w trybie Auto)")
+    apps = st.get("game_apps") or []
+    lines.append("Twoja lista:  " + (", ".join(apps) if apps else
+                                     "pusta, dodaj program: nawiew gra --dodaj NAZWA"))
+    return "\n".join(lines)
+
+
+def _game_settings(args, client: Client, parser) -> dict:
+    """The set_settings request for `nawiew gra`, or just {"cmd": "status"}."""
+    req: dict = {"cmd": "set_settings"}
+    if args.detect is not None:
+        req["game_detect"] = args.detect
+    if args.cooling is not None:
+        req["game_cooling"] = args.cooling
+    if args.add or args.remove:
+        for name in args.add or ():
+            if state.clean_app(name) is None:
+                parser.error(f"„{name}”: nazwa programu to 1-{state.MAX_APP_NAME} znaków, "
+                             "bez ukośników")
+        st = client.call({"cmd": "status"})
+        if "game_apps" not in st:
+            raise DaemonError(OLD_GAME_SERVICE)
+        apps = list(st["game_apps"])
+        for name in args.add or ():
+            if games.match_key(name) not in {games.match_key(a) for a in apps}:
+                apps.append(name.strip())
+        for name in args.remove or ():
+            kept = [a for a in apps if games.match_key(a) != games.match_key(name)]
+            if len(kept) == len(apps):
+                print(f"nawiew: „{name.strip()}” nie ma na liście", file=sys.stderr)
+            apps = kept
+        req["game_apps"] = apps
+    return req if len(req) > 1 else {"cmd": "status"}
 
 
 HISTORY_ROWS = (("cpu_temp", "CPU °C"), ("gpu_temp", "GPU °C"),
@@ -122,7 +193,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = _polish(PolishArgumentParser(
         prog="nawiew", add_help=False, formatter_class=PolishHelpFormatter,
         description="Sterowanie wentylatorami Acer Nitro 5 AN515-45.",
-        epilog="Przykłady:\n  nawiew max\n  nawiew custom 60 70\n  nawiew coolboost on"))
+        epilog="Przykłady:\n  nawiew max\n  nawiew custom 60 70\n  nawiew coolboost on\n"
+               "  nawiew gra --dodaj blender"))
     p.add_argument("--socket", default=protocol.DEFAULT_SOCKET, help=argparse.SUPPRESS)
     p.add_argument("--json", action="store_true", help="wynik w formacie JSON")
     p.add_argument("--version", action="version", version=f"nawiew {__version__}",
@@ -146,6 +218,19 @@ def build_parser() -> argparse.ArgumentParser:
                    choices=("auto", "hardware", "software"),
                    help="silnik CoolBoost: auto, hardware albo software")
     _polish(sub.add_parser("watch", **sub_kw, help="podgląd na żywo (Ctrl+C kończy)"))
+    g = _polish(sub.add_parser("gra", aliases=["game"], **sub_kw,
+                              help="tryb gry: mocniejsze chłodzenie, gdy działa gra "
+                                   "albo wymagający program"))
+    g.add_argument("--wykrywanie", "--detect", dest="detect", choices=state.GAME_DETECT,
+                   help="all: gry, programy z listy i duże obciążenie (domyślnie), "
+                        "games: gry i programy z listy, off: wyłączony")
+    g.add_argument("--chlodzenie", "--cooling", dest="cooling", choices=state.GAME_COOLING,
+                   help="co tryb gry robi z wentylatorami w trybie Auto: "
+                        "coolboost (domyślnie) albo max")
+    g.add_argument("--dodaj", "--add", dest="add", action="append", metavar="NAZWA",
+                   help="dodaj program do listy wymagających, np. blender (można powtórzyć)")
+    g.add_argument("--usun", "--remove", dest="remove", action="append", metavar="NAZWA",
+                   help="usuń program z listy (można powtórzyć)")
     h = _polish(sub.add_parser("historia", aliases=["history"], **sub_kw,
                               help="temperatury i obroty z ostatnich 30 minut"))
     h.add_argument("--csv", action="store_true",
@@ -188,6 +273,17 @@ def main(argv: list[str] | None = None) -> int:
             if len(req) == 1:
                 parser.error("podaj --bezpiecznik albo --silnik")
             show(client.call(req))
+        elif cmd in ("gra", "game"):
+            req = _game_settings(args, client, parser)
+            try:
+                st = client.call(req)
+            except DaemonError as exc:
+                raise DaemonError(OLD_GAME_SERVICE if "nieznane pola" in str(exc)
+                                  else str(exc)) from None
+            if "game" not in st:
+                raise DaemonError(OLD_GAME_SERVICE)
+            print(json.dumps(st, ensure_ascii=False, indent=2) if args.json
+                  else format_game(st))
         elif cmd in ("historia", "history"):
             reply = client.request({"cmd": "history"})
             if not reply.get("ok"):
