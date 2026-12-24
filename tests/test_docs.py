@@ -36,9 +36,9 @@ def commands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentPars
 
 def gui_options() -> set[str]:
     """Options of nawiew-gui, read from its source: importing it needs GTK."""
-    tree = ast.parse((ROOT / "src/nawiew/gui/app.py").read_text())
     found = set()
-    for node in ast.walk(tree):
+    sources = ("src/nawiew/gui/app.py", "src/nawiew/gui/launch.py")
+    for node in (n for s in sources for n in ast.walk(ast.parse((ROOT / s).read_text()))):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "add_argument" and node.args):
             first = node.args[0]

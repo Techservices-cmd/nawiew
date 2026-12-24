@@ -10,6 +10,9 @@ nawiew\-gui \- okno do sterowania wentylatorami laptopa Acer Nitro 5 AN515\-45
 .B nawiew\-gui
 .RB [ \-\-demo ]
 .RB [ \-\-w\-tle ]
+.RB [ \-\-historia ]
+.RB [ \-\-tryb
+.BR auto | max | custom ]
 .RB [ \-\-socket
 .IR ścieżka ]
 .SH OPIS
@@ -24,6 +27,16 @@ W trybie działania w tle aplikacja startuje po zalogowaniu bez okna i wysyła
 powiadomienie, gdy włączy się bezpiecznik.
 Zamknięcie okna wtedy je chowa, a Ctrl+Q kończy aplikację.
 .PP
+Menu ikony (prawy przycisk myszy na ikonie w doku albo na liście aplikacji) ma
+szybkie akcje: historię temperatur i tryby Auto, Max i Custom.
+Uruchamiają one
+.B nawiew\-gui
+z opcją
+.B \-\-historia
+albo
+.BR \-\-tryb .
+Jeśli Nawiew już działa, także w tle, akcja trafia do jego okna.
+.PP
 Okno rozmawia z usługą
 .BR nawiewd (8),
 tak jak polecenie
@@ -36,6 +49,15 @@ Symulator zamiast prawdziwego sprzętu: podgląd bez instalacji i bez usługi.
 .B \-\-w\-tle
 Start bez okna, tylko z powiadomieniami.
 Tej opcji używa plik autostartu.
+.TP
+.B \-\-historia
+Pokazuje okno i otwiera historię temperatur i obrotów.
+.TP
+.BR \-\-tryb " " auto | max | custom
+Pokazuje okno i przełącza tryb wentylatorów, tak jak przycisk w oknie.
+Zmiana wymaga tych samych uprawnień co
+.BR "nawiew max" .
+Jeśli usługa nie odpowie w ciągu 10 sekund, okno mówi, że tryb się nie zmienił.
 .TP
 .BI \-\-socket " ścieżka"
 Gniazdo usługi, domyślnie

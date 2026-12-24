@@ -10,3 +10,20 @@ Categories=Settings;HardwareSettings;GTK;
 Keywords=wentylator;wentylatory;chłodzenie;temperatura;obroty;CoolBoost;Nitro;fan;cooling;
 StartupNotify=true
 SingleMainWindow=true
+Actions=historia;auto;max;custom;
+
+[Desktop Action historia]
+Name=Historia temperatur
+Exec=nawiew-gui --historia
+
+[Desktop Action auto]
+Name=Tryb Auto
+Exec=nawiew-gui --tryb auto
+
+[Desktop Action max]
+Name=Tryb Max
+Exec=nawiew-gui --tryb max
+
+[Desktop Action custom]
+Name=Tryb Custom
+Exec=nawiew-gui --tryb custom

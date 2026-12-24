@@ -20,12 +20,13 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import __version__, diagnostics, protocol  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
-from . import autostart  # noqa: E402
+from . import autostart, launch  # noqa: E402
 from .alerts import failsafe_notice  # noqa: E402
 from .connection import DaemonConnection  # noqa: E402
 from .window import ENGINE_NAMES, NawiewWindow  # noqa: E402
 
 APP_ID = "io.github.nawiew.Nawiew"
+LAUNCH_WAIT_SECONDS = 10   # how long a quick action waits for the service
 PROJECT_URL = "https://github.com/Techservices-cmd/nawiew"
 ISSUE_URL = f"{PROJECT_URL}/issues/new/choose"
 HERE = Path(__file__).resolve().parent
@@ -63,6 +64,9 @@ class NawiewApp(Adw.Application):
         self.window: NawiewWindow | None = None
         self.demo = demo
         self._start_hidden = background
+        self._launch: tuple[str | None, bool] | None = None
+        self._launch_handler = 0
+        self._launch_timer = 0
 
     def do_startup(self) -> None:
         Adw.Application.do_startup(self)
@@ -102,7 +106,61 @@ class NawiewApp(Adw.Application):
                 return 0          # autostart found Nawiew running: leave its window be
             self._start_hidden = True
         self.activate()
+        mode, history = launch.from_argv(command_line.get_arguments()[1:])
+        if mode or history:
+            self._queue_launch(mode, history)
         return 0
+
+    # ----- quick actions from the launcher menu ---------------------------
+
+    def _queue_launch(self, mode: str | None, history: bool) -> None:
+        """Switch the mode or open the history once the window shows the service state.
+
+        Right after start the connection is not up yet: a mode switch would fail and
+        the history would flash its "no connection" page. A newer action replaces one
+        still waiting."""
+        self._stop_waiting()
+        self._launch = (mode, history)
+        if self.conn.connected and self.window.status is not None:
+            self._run_launch()
+            return
+        self._launch_handler = self.conn.connect("status", self._on_launch_status)
+        self._launch_timer = GLib.timeout_add_seconds(LAUNCH_WAIT_SECONDS, self._launch_timeout)
+
+    def _stop_waiting(self) -> None:
+        if self._launch_handler:
+            self.conn.disconnect(self._launch_handler)
+            self._launch_handler = 0
+        if self._launch_timer:
+            GLib.source_remove(self._launch_timer)
+            self._launch_timer = 0
+
+    def _on_launch_status(self, *_args) -> None:
+        self._stop_waiting()
+        GLib.idle_add(self._run_launch)        # after the window has shown this status
+
+    def _run_launch(self) -> bool:
+        if self._launch is None or self.window is None:
+            return GLib.SOURCE_REMOVE
+        (mode, history), self._launch = self._launch, None
+        if mode:
+            self.window.activate_action("win.mode", GLib.Variant.new_string(mode))
+        if history:
+            self.window.activate_action("win.history", None)
+        return GLib.SOURCE_REMOVE
+
+    def _launch_timeout(self) -> bool:
+        self._launch_timer = 0
+        self._stop_waiting()
+        if self._launch is None or self.window is None:
+            return GLib.SOURCE_REMOVE
+        (mode, history), self._launch = self._launch, None
+        if mode:
+            self.window._toast(f"Brak połączenia z usługą nawiew, tryb {launch.LABELS[mode]} "
+                               "nie został włączony.")
+        if history:
+            self.window.activate_action("win.history", None)   # says why it is empty, retries
+        return GLib.SOURCE_REMOVE
 
     def do_activate(self) -> None:
         first = self.window is None
@@ -120,6 +178,7 @@ class NawiewApp(Adw.Application):
         return not self.demo and autostart.is_enabled()
 
     def do_shutdown(self) -> None:
+        self._stop_waiting()
         self.withdraw_notification("failsafe")
         self.conn.close()
         Adw.Application.do_shutdown(self)
@@ -264,6 +323,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="symulator zamiast prawdziwego sprzętu (podgląd bez instalacji)")
     parser.add_argument(autostart.BACKGROUND_FLAG, dest="background", action="store_true",
                         help="start bez okna, tylko z powiadomieniami (używa go autostart)")
+    launch.add_options(parser)
     parser.add_argument("--version", action="version", version=f"nawiew-gui {__version__}",
                         help="pokaż wersję i zakończ")
     args, rest = parser.parse_known_args(argv[1:])
@@ -272,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     socket_path = start_demo_service() if args.demo else args.socket
     app = NawiewApp(socket_path, demo=args.demo)
     flag = [autostart.BACKGROUND_FLAG] if args.background else []
-    return app.run([argv[0], *flag, *rest])
+    return app.run([argv[0], *flag, *launch.to_argv(args), *rest])
 
 
 if __name__ == "__main__":
