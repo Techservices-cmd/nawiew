@@ -1,8 +1,9 @@
 """Game mode: nawiewd notices games and demanding applications.
 
 Every SCAN_SECONDS the service looks through /proc, at what any user may read
-there: program names, command lines and used processor time. Nothing is saved
-and nothing leaves the computer. What counts, in this order:
+there: program names, command lines and used processor time. Only the name of
+what was found is kept (in the journal and in the session list, sessions.py), and
+nothing leaves the computer. What counts, in this order:
 
 * a game: a Steam game (Steam starts every game through its "reaper" helper),
   a Windows program run by Wine or Proton (Steam, Lutris, Heroic, Bottles),

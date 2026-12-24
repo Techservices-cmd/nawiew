@@ -10,7 +10,7 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, GObject, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
-from . import chart  # noqa: E402
+from . import chart, gamemode  # noqa: E402
 from .gauge import rgba  # noqa: E402
 
 # Categorical slots 1 and 2 of the validated chart palette, light and dark steps.
@@ -501,6 +501,7 @@ class HistoryDialog(Adw.Dialog):
         self.stack.add_named(self.message, "message")
         page.append(self.intro)
         page.append(self.stack)
+        page.append(self._sessions_group())
 
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                       propagate_natural_height=True, child=page)
@@ -513,6 +514,75 @@ class HistoryDialog(Adw.Dialog):
         self._refresh()
         self._timer = GLib.timeout_add_seconds(REFRESH_SECONDS, self._refresh)
 
+    def _sessions_group(self) -> Adw.PreferencesGroup:
+        """The last game mode sessions; hidden until there is one, as most people do not play."""
+        self.sessions_group = Adw.PreferencesGroup(title=gamemode.SESSIONS_TITLE, visible=False)
+        self.clear_button = Gtk.Button(label="Wyczyść", valign=Gtk.Align.CENTER,
+                                       css_classes=["flat"])
+        self.clear_button.connect("clicked", self._ask_clear)
+        self.sessions_group.set_header_suffix(self.clear_button)
+        self.session_rows: list[Adw.ActionRow] = []
+        self._sessions_key = None
+        self._current_row: Adw.ActionRow | None = None
+        return self.sessions_group
+
+    def _on_sessions(self, reply: dict) -> None:
+        if not reply.get("ok") or "sessions" not in reply:
+            self.sessions_group.set_visible(False)      # an older service, or no service
+            return
+        now = time.time()
+        current, records = reply.get("current"), reply.get("sessions") or []
+        key = (repr(records), current and (current["name"], current["start"]))
+        if key != self._sessions_key:
+            self._sessions_key = key
+            for row in self.session_rows:
+                self.sessions_group.remove(row)
+            self.session_rows, self._current_row = [], None
+            items = ([(current, True)] if current else []) + [(r, False) for r in records]
+            for record, live in items:
+                row = Adw.ActionRow(title=gamemode.session_title(record), use_markup=False)
+                self.sessions_group.add(row)
+                self.session_rows.append(row)
+                if live:
+                    self._current_row = row
+                else:
+                    row.set_subtitle(gamemode.session_detail(record, now))
+        if current and self._current_row is not None:
+            self._current_row.set_subtitle(gamemode.session_detail(current, now, current=True))
+        keep, minutes = reply.get("keep", 10), round(reply.get("min_seconds", 120) / 60)
+        self.sessions_group.set_description(
+            f"Ostatnie {keep} sesji dłuższych niż {minutes} min, najnowsze na górze.")
+        self.clear_button.set_sensitive(bool(records))
+        self.sessions_group.set_visible(bool(current or records))
+
+    def _ask_clear(self, _button) -> None:
+        dialog = Adw.AlertDialog(
+            heading="Wyczyścić sesje trybu gry?",
+            body="Usługa zapomni nazwy programów, czasy i temperatury zapisanych sesji. "
+                 "Trwająca gra trafi na listę po zakończeniu.")
+        dialog.add_response("cancel", "Anuluj")
+        dialog.add_response("clear", "Wyczyść")
+        dialog.set_response_appearance("clear", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.connect("response", self._on_clear_response)
+        dialog.present(self)
+
+    def _on_clear_response(self, _dialog, response: str) -> None:
+        if response != "clear":
+            return
+
+        def done(reply: dict) -> None:
+            if reply.get("ok"):
+                self.toasts.add_toast(Adw.Toast(title="Sesje trybu gry są wyczyszczone.",
+                                                timeout=3))
+                self._on_sessions(reply)
+            else:
+                self.toasts.add_toast(Adw.Toast(
+                    title=reply.get("error") or "Usługa nie wyczyściła sesji.", timeout=5))
+
+        self.conn.request({"cmd": "clear_sessions"}, done)
+
     def _on_closed(self, _dialog) -> None:
         if self._timer:
             GLib.source_remove(self._timer)
@@ -520,6 +590,7 @@ class HistoryDialog(Adw.Dialog):
 
     def _refresh(self) -> bool:
         self.conn.request({"cmd": "history"}, self._on_reply)
+        self.conn.request({"cmd": "sessions"}, self._on_sessions)
         return GLib.SOURCE_CONTINUE
 
     def _show_message(self, title: str, text: str) -> None:

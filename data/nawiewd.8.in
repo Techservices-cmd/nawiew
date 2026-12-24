@@ -33,7 +33,9 @@ Co 5 sekund przegląda też listę procesów zwykłych użytkowników w
 nazwy programów, wiersze poleceń i zużyty czas procesora.
 Tak wykrywa gry i wymagające programy, dla których w trybie Auto włącza tryb gry,
 czyli mocniejsze chłodzenie.
-Niczego z tej listy nie zapisuje i nigdzie nie wysyła.
+Z tej listy zapamiętuje tylko nazwę wykrytego programu: w dzienniku i na liście
+ostatnich sesji trybu gry.
+Niczego nigdzie nie wysyła.
 Szczegóły opisuje
 .BR nawiew (1)
 w części TRYB GRY.
@@ -105,6 +107,13 @@ Historia z ostatnich 30 minut, zapisana przy zatrzymaniu usługi.
 Usługa wczytuje ją przy starcie i usuwa plik.
 Leży w tym samym katalogu co plik podany w
 .BR \-\-state .
+.TP
+.I /var/lib/nawiew/sessions.json
+10 ostatnich sesji trybu gry: nazwa programu, początek, czas gry, najwyższe temperatury
+i obroty.
+Plik czyta tylko root; klienci dostają listę przez gniazdo.
+Czyści ją
+.BR "nawiew gra \-\-wyczysc\-sesje" .
 .TP
 .I /usr/lib/systemd/system/nawiew.service
 Jednostka systemd.

@@ -20,11 +20,13 @@ from .controller import Controller
 from .games import SCAN_SECONDS, GameWatch
 from .history import History
 from .power import PowerHold
+from .sessions import SessionLog
 
 log = logging.getLogger("nawiewd")
 
 DEFAULT_STATE = "/var/lib/nawiew/state.json"
 HISTORY_FILE = "history.json"          # next to the settings, kept across restarts
+SESSIONS_FILE = "sessions.json"        # the last game mode sessions, kept for good
 ADMIN_GROUPS = ("sudo", "admin", "wheel", "nawiew")
 BACKEND_RETRY_TICKS = 10
 MAX_CLIENT_BUFFER = 256 * 1024
@@ -62,8 +64,9 @@ class Daemon:
                  find_backend: Callable[[], hardware.Backend | None] | None = None,
                  history: History | None = None, history_path: str | Path | None = None,
                  games: GameWatch | None = None, scan_every: float = SCAN_SECONDS,
-                 power: PowerHold | None = None):
+                 power: PowerHold | None = None, sessions: SessionLog | None = None):
         self.controller = controller
+        self.sessions = sessions if sessions is not None else SessionLog()
         self.games = games
         self.power = power
         self.scan_every = scan_every
@@ -102,6 +105,10 @@ class Daemon:
                 restored = 0
             if restored:
                 log.info("History restored: %d steps", restored)
+        try:
+            self.sessions.load()
+        except Exception:
+            log.exception("Cannot read game sessions")
         await self.start()
         await asyncio.to_thread(self.controller.tick)
         sdnotify.notify("READY=1\nSTATUS=Sterowanie wentylatorami aktywne")
@@ -134,6 +141,8 @@ class Daemon:
         except FileNotFoundError:
             pass
         log.info("Stopped, fans returned to Auto")
+        if self.sessions.finish(time.time()):
+            await self._save_sessions()
         if self.history_path is not None:
             try:
                 await asyncio.to_thread(self.history.save, self.history_path)
@@ -161,9 +170,21 @@ class Daemon:
             except Exception:  # never let the loop die, the watchdog would restart us
                 log.exception("Control loop error")
                 continue
-            self.history.add(status, time.time())
+            now = time.time()
+            self.history.add(status, now)
+            if self.sessions.observe(status, now):
+                session = self.sessions.sessions[0]
+                log.info("Game session saved: %s, %d min", session["name"],
+                         round(session["seconds"] / 60))
+                await self._save_sessions()
             self._broadcast(status)
             sdnotify.notify("WATCHDOG=1")
+
+    async def _save_sessions(self) -> None:
+        try:
+            await asyncio.to_thread(self.sessions.save)
+        except Exception as exc:   # the list is a convenience, the fans are not
+            log.warning("Cannot save game sessions: %s", exc)
 
     async def _scan_games(self) -> None:
         s = self.controller.settings
@@ -252,6 +273,9 @@ class Daemon:
             elif cmd == "set_settings":
                 changes = {k: v for k, v in req.items() if k != "cmd"}
                 await asyncio.to_thread(c.update_settings, **changes)
+            elif cmd == "clear_sessions":
+                self.sessions.clear()
+                await self._save_sessions()
         except ValueError as exc:
             return self._reply(req_id, ok=False, error=str(exc))
 
@@ -268,6 +292,9 @@ class Daemon:
         if cmd == "history":
             return self._reply(req_id, ok=True, status=status,
                                history=self.history.snapshot(time.time()))
+        if cmd in ("sessions", "clear_sessions"):
+            return self._reply(req_id, ok=True, status=status,
+                               **self.sessions.snapshot(time.time()))
         return self._reply(req_id, ok=True, status=status)
 
     @staticmethod
@@ -335,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     controller = Controller(backend, settings, Path(args.state))
     daemon = Daemon(controller, args.socket, authorize, args.interval, finder,
                     history_path=Path(args.state).with_name(HISTORY_FILE), games=GameWatch(),
+                    sessions=SessionLog(Path(args.state).with_name(SESSIONS_FILE)),
                     # The simulator must not change the real power profile.
                     power=PowerHold() if args.backend != "mock" else None)
 

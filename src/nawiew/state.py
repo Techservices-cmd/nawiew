@@ -99,7 +99,7 @@ def load_settings(path: Path) -> Settings:
     return sanitize({k: v for k, v in raw.items() if k in known})
 
 
-def write_atomic(path: Path, text: str, prefix: str) -> None:
+def write_atomic(path: Path, text: str, prefix: str, mode: int = 0o644) -> None:
     """Replace a file in one step (temporary file + rename): a crash leaves the old one."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,7 +109,7 @@ def write_atomic(path: Path, text: str, prefix: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(tmp, 0o644)
+        os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         try:

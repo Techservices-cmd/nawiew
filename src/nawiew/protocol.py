@@ -7,8 +7,8 @@ from . import state
 DEFAULT_SOCKET = "/run/nawiew/nawiew.sock"
 MAX_MESSAGE = 4096
 
-READ_COMMANDS = {"status", "subscribe", "history"}
-WRITE_COMMANDS = {"set_mode", "set_custom", "set_coolboost", "set_settings"}
+READ_COMMANDS = {"status", "subscribe", "history", "sessions"}
+WRITE_COMMANDS = {"set_mode", "set_custom", "set_coolboost", "set_settings", "clear_sessions"}
 
 
 class ProtocolError(ValueError):
@@ -65,7 +65,7 @@ def validate_request(req: dict) -> dict:
     if not isinstance(cmd, str) or cmd not in READ_COMMANDS | WRITE_COMMANDS:
         raise ProtocolError(f"nieznane polecenie: {cmd!r}")
 
-    if cmd in READ_COMMANDS:
+    if cmd in READ_COMMANDS or cmd == "clear_sessions":
         _only(req, set())
         return {"cmd": cmd}
     if cmd == "set_mode":

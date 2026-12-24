@@ -9,7 +9,7 @@ from . import __version__, diagnostics, games, protocol, state
 from .args import PolishArgumentParser, PolishHelpFormatter
 from .args import polish as _polish
 from .client import Client, DaemonError
-from .gui import chart
+from .gui import chart, gamemode
 
 MODE_LABELS = {"auto": "Auto", "max": "Max", "custom": "Custom"}
 ENGINE_LABELS = {"hardware": "sprzętowy", "software": "programowy"}
@@ -104,6 +104,32 @@ def format_game(st: dict) -> str:
     lines.append("Twoja lista:  " + (", ".join(apps) if apps else
                                      "pusta, dodaj program: nawiew gra --dodaj NAZWA"))
     return "\n".join(lines)
+
+
+def format_sessions(reply: dict, now: float) -> str:
+    keep = reply.get("keep", 10)
+    minutes = round(reply.get("min_seconds", 120) / 60)
+    rule = (f"Lista pamięta {keep} ostatnich sesji trybu gry dłuższych niż {minutes} min. "
+            "Wyczyszczenie: nawiew gra --wyczysc-sesje")
+    lines = []
+    current = reply.get("current")
+    if current:
+        lines.append(f"Teraz: {gamemode.session_title(current)}. "
+                     f"{gamemode.session_detail(current, now, current=True)}")
+    for record in reply.get("sessions") or []:
+        lines.append(f"{gamemode.session_title(record)}. {gamemode.session_detail(record, now)}")
+    if not lines:
+        return f"Brak zapisanych sesji. {rule}"
+    return "\n".join(["Sesje trybu gry, najnowsze na górze:", "", *lines, "", rule])
+
+
+def _sessions_reply(client: Client, cmd: str) -> dict:
+    reply = client.request({"cmd": cmd})
+    if not reply.get("ok"):
+        error = reply.get("error") or "Nieznany błąd"
+        raise DaemonError(gamemode.OLD_SESSIONS_SERVICE if "nieznane polecenie" in error
+                          else error)
+    return reply
 
 
 def _game_settings(args, client: Client, parser) -> dict:
@@ -254,6 +280,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="dodaj program do listy wymagających, np. blender (można powtórzyć)")
     g.add_argument("--usun", "--remove", dest="remove", action="append", metavar="NAZWA",
                    help="usuń program z listy (można powtórzyć)")
+    g.add_argument("--sesje", "--sessions", dest="sessions", action="store_true",
+                   help="ostatnie sesje trybu gry: kiedy, jak długo i jak gorąco")
+    g.add_argument("--wyczysc-sesje", "--clear-sessions", dest="clear_sessions",
+                   action="store_true", help="zapomnij zapisane sesje trybu gry")
     h = _polish(sub.add_parser("historia", aliases=["history"], **sub_kw,
                               help="temperatury i obroty z ostatnich 30 minut"))
     h.add_argument("--csv", action="store_true",
@@ -296,6 +326,20 @@ def main(argv: list[str] | None = None) -> int:
             if len(req) == 1:
                 parser.error("podaj --bezpiecznik albo --silnik")
             show(client.call(req))
+        elif cmd in ("gra", "game") and (args.sessions or args.clear_sessions):
+            if args.sessions and args.clear_sessions or any(
+                    v is not None for v in (args.detect, args.cooling, args.power, args.add,
+                                            args.remove)):
+                parser.error("--sesje i --wyczysc-sesje nie łączą się z innymi opcjami")
+            reply = _sessions_reply(client, "clear_sessions" if args.clear_sessions
+                                    else "sessions")
+            if args.json:
+                print(json.dumps({k: reply.get(k) for k in ("sessions", "current")},
+                                 ensure_ascii=False, indent=2))
+            elif args.clear_sessions:
+                print("Zapisane sesje trybu gry są wyczyszczone.")
+            else:
+                print(format_sessions(reply, time.time()))
         elif cmd in ("gra", "game"):
             req = _game_settings(args, client, parser)
             try:
@@ -305,8 +349,18 @@ def main(argv: list[str] | None = None) -> int:
                                   else str(exc)) from None
             if "game" not in st:
                 raise DaemonError(OLD_GAME_SERVICE)
-            print(json.dumps(st, ensure_ascii=False, indent=2) if args.json
-                  else format_game(st))
+            if args.json:
+                print(json.dumps(st, ensure_ascii=False, indent=2))
+            else:
+                print(format_game(st))
+                try:
+                    last = (_sessions_reply(client, "sessions").get("sessions") or [None])[0]
+                except DaemonError:
+                    last = None           # an older service: the rest is still right
+                if last:
+                    print(f"Ostatnia:     {gamemode.session_title(last)}. "
+                          f"{gamemode.session_detail(last, time.time())} "
+                          "Wszystkie: nawiew gra --sesje")
         elif cmd in ("historia", "history"):
             reply = client.request({"cmd": "history"})
             if not reply.get("ok"):

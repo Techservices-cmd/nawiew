@@ -70,7 +70,7 @@ _nawiew() {
                     --chlodzenie|--cooling) words="coolboost max" ;;
                     --profil|--power) words="on off" ;;
                     --dodaj|--add|--usun|--remove) words="" ;;
-                    *) words="--wykrywanie --chlodzenie --profil --dodaj --usun --detect --cooling --power --add --remove --help" ;;
+                    *) words="--wykrywanie --chlodzenie --profil --dodaj --usun --sesje --wyczysc-sesje --detect --cooling --power --add --remove --sessions --clear-sessions --help" ;;
                 esac
                 ;;
             historia|history)

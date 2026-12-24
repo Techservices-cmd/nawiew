@@ -107,6 +107,15 @@ Opcję można powtórzyć.
 .BR \-\-usun ", " \-\-remove " \fInazwa\fP"
 Usuwa program z listy.
 Opcję można powtórzyć.
+.TP
+.BR \-\-sesje ", " \-\-sessions
+Ostatnie sesje trybu gry, najnowsze na górze: nazwa programu, początek, czas gry,
+najwyższa temperatura CPU i GPU oraz to, czy włączył się bezpiecznik.
+Trwająca sesja jest pierwsza.
+.TP
+.BR \-\-wyczysc\-sesje ", " \-\-clear\-sessions
+Usuwa zapisane sesje.
+Trwająca gra trafi na listę po zakończeniu.
 .RE
 .TP
 .B watch
@@ -198,7 +207,11 @@ Programy z listy rozpoznaje po nazwie.
 Duże obciążenie to średnio co najmniej 60% wszystkich wątków procesora przez
 30 sekund; kończy się, gdy średnia spadnie poniżej 40%.
 Po zakończeniu gry tryb gry działa jeszcze minutę, bo laptop stygnie.
-Usługa niczego z tej listy nie zapisuje i nigdzie nie wysyła.
+Z tej listy usługa zapamiętuje tylko nazwę wykrytego programu: w dzienniku i na liście sesji.
+Niczego nigdzie nie wysyła.
+.PP
+Lista sesji pamięta 10 ostatnich sesji trybu gry dłuższych niż 2 minuty.
+Minuta chłodzenia po grze liczy się do najwyższych temperatur, ale nie do czasu gry.
 .SH UPRAWNIENIA
 Odczyt
 .RB ( status ,
@@ -206,7 +219,9 @@ Odczyt
 .BR historia ,
 .BR diagnostyka ,
 .B gra
-bez opcji) działa dla każdego użytkownika.
+bez opcji albo z
+.BR \-\-sesje )
+działa dla każdego użytkownika.
 Zmiany
 .RB ( auto ,
 .BR max ,
@@ -214,7 +229,7 @@ Zmiany
 .BR coolboost ,
 .BR ustawienia ,
 .B gra
-z opcjami)
+z pozostałymi opcjami)
 może wprowadzać root oraz członkowie grup
 .BR sudo ,
 .BR admin ,
