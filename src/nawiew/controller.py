@@ -75,7 +75,7 @@ class Controller:
 
     def update_settings(self, **changes) -> None:
         allowed = {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling",
-                   "game_apps"}
+                   "game_apps", "game_power"}
         unknown = set(changes) - allowed
         if unknown:
             raise ValueError(f"nieznane ustawienie: {', '.join(sorted(unknown))}")
@@ -93,6 +93,8 @@ class Controller:
             raise ValueError("chłodzenie w trybie gry: coolboost albo max")
         if "game_apps" in changes:
             changes["game_apps"] = protocol.check_apps(changes["game_apps"])
+        if "game_power" in changes and not isinstance(changes["game_power"], bool):
+            raise ValueError("profil Wydajność w trybie gry: true albo false")
         self._update(**changes)
 
     def _update(self, **changes) -> None:
@@ -278,6 +280,7 @@ class Controller:
                 "game_detect": s.game_detect,
                 "game_cooling": s.game_cooling,
                 "game_apps": list(s.game_apps),
+                "game_power": s.game_power,
                 "game": {**(self._game if s.game_detect != "off" else games.idle_info()),
                          "effect": self._game_effect()},
                 "cpu": fan("cpu"),

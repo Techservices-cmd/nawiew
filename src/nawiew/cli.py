@@ -17,6 +17,13 @@ DETECT_LABELS = {"all": "gry, programy z Twojej listy i każde duże obciążeni
                  "games": "gry i programy z Twojej listy", "off": "wyłączony"}
 REASON_LABELS = {"game": "gra", "app": "z Twojej listy", "load": "duże obciążenie"}
 COOLING_LABELS = {"coolboost": "CoolBoost", "max": "Max"}
+POWER_LABELS = {
+    "held": "profil Wydajność na czas trybu gry",
+    "already": "profil Wydajność, włączony już wcześniej",
+    "unavailable": "bez zmian, brak power-profiles-daemon albo profilu Wydajność",
+    "failed": "bez zmian, power-profiles-daemon nie przełączył profilu",
+    "off": "bez zmian",
+}
 OLD_GAME_SERVICE = ("Usługa nie zna jeszcze trybu gry, bo działa jej starsza wersja. "
                     "Uruchom ją ponownie: sudo systemctl restart nawiew")
 
@@ -52,6 +59,8 @@ def format_status(st: dict) -> str:
     if game.get("active"):
         effect = game.get("effect")
         text = game["name"] + (f", wentylatory {COOLING_LABELS[effect]}" if effect else "")
+        if game.get("power") == "held":
+            text += ", profil Wydajność"
         if game.get("cooldown") is not None:
             text += f", jeszcze {game['cooldown']} s po zakończeniu"
         lines.append(f"Tryb gry:     {text}")
@@ -86,6 +95,11 @@ def format_game(st: dict) -> str:
         if st["game_detect"] != "off":
             lines.append("Teraz:        nic nie wykryto")
         lines.append(f"Wentylatory:  {cooling} na czas trybu gry (w trybie Auto)")
+    if game.get("active"):
+        lines.append(f"Zasilanie:    {POWER_LABELS.get(game.get('power'), 'bez zmian')}")
+    elif "game_power" in st:
+        lines.append("Zasilanie:    " + ("profil Wydajność na czas trybu gry" if st["game_power"]
+                                         else "bez zmian (wyłączone)"))
     apps = st.get("game_apps") or []
     lines.append("Twoja lista:  " + (", ".join(apps) if apps else
                                      "pusta, dodaj program: nawiew gra --dodaj NAZWA"))
@@ -99,6 +113,8 @@ def _game_settings(args, client: Client, parser) -> dict:
         req["game_detect"] = args.detect
     if args.cooling is not None:
         req["game_cooling"] = args.cooling
+    if args.power is not None:
+        req["game_power"] = args.power == "on"
     if args.add or args.remove:
         for name in args.add or ():
             if state.clean_app(name) is None:
@@ -227,6 +243,9 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--chlodzenie", "--cooling", dest="cooling", choices=state.GAME_COOLING,
                    help="co tryb gry robi z wentylatorami w trybie Auto: "
                         "coolboost (domyślnie) albo max")
+    g.add_argument("--profil", "--power", dest="power", choices=("on", "off"),
+                   help="on (domyślnie): profil zasilania Wydajność na czas trybu gry, "
+                        "off: profil bez zmian")
     g.add_argument("--dodaj", "--add", dest="add", action="append", metavar="NAZWA",
                    help="dodaj program do listy wymagających, np. blender (można powtórzyć)")
     g.add_argument("--usun", "--remove", dest="remove", action="append", metavar="NAZWA",

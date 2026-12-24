@@ -89,6 +89,13 @@ Co tryb gry robi z wentylatorami w trybie Auto.
 .B max
 ustawia oba wentylatory na 100%.
 .TP
+.BR \-\-profil ", " \-\-power " \fBon\fP|\fBoff\fP"
+.B on
+(domyślnie): na czas trybu gry profil zasilania Wydajność, w każdym trybie
+wentylatorów.
+.BR off :
+profil bez zmian.
+.TP
 .BR \-\-dodaj ", " \-\-add " \fInazwa\fP"
 Dodaje program do listy wymagających, na przykład
 .BR blender .
@@ -171,9 +178,16 @@ firmware.
 Gdy działa gra albo wymagający program, usługa włącza mocniejsze chłodzenie:
 procesor i karta graficzna dłużej utrzymują wysokie taktowanie, a gra działa
 płynniej i równiej, bez spadków klatek od przegrzania.
-Tryb gry działa tylko w trybie Auto: Max i tak chłodzi najmocniej, a Custom to moc
-ustawiona przez Ciebie.
+Obroty tryb gry zmienia tylko w trybie Auto: Max i tak chłodzi najmocniej, a Custom
+to moc ustawiona przez Ciebie.
 Bezpiecznik działa niezależnie od trybu gry.
+.PP
+Na czas trybu gry usługa przełącza też profil zasilania na Wydajność, jeśli działa
+power\-profiles\-daemon, a aktywny jest inny profil.
+Robi to przez
+.BR "powerprofilesctl launch" ,
+więc po grze profil wraca sam, także gdy usługa się zatrzyma.
+Gdy Wydajność jest już włączona, usługa niczego nie zmienia.
 .PP
 Co 5 sekund usługa przegląda listę procesów zwykłych użytkowników.
 Za grę uznaje grę Steam, każdy program Windows uruchomiony przez Wine albo Proton

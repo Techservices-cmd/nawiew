@@ -127,7 +127,7 @@ Bezpiecznik działa w każdym trybie, także w Custom. Gdy CPU albo GPU przekroc
 
 ## Tryb gry
 
-Gorący procesor i karta graficzna obniżają taktowanie, a gra traci wtedy klatki i płynność. Tryb gry chłodzi mocniej, zanim do tego dojdzie. Gdy usługa wykryje grę albo wymagający program, w trybie Auto włącza na ten czas CoolBoost (albo, do wyboru, tryb Max). Po zakończeniu gry trzyma mocniejsze chłodzenie jeszcze minutę, bo laptop stygnie, a potem wraca do zwykłej pracy. W trybach Max i Custom tryb gry niczego nie zmienia. Bezpiecznik działa niezależnie od niego.
+Gorący procesor i karta graficzna obniżają taktowanie, a gra traci wtedy klatki i płynność. Tryb gry chłodzi mocniej, zanim do tego dojdzie. Gdy usługa wykryje grę albo wymagający program, w trybie Auto włącza na ten czas CoolBoost (albo, do wyboru, tryb Max). Po zakończeniu gry trzyma mocniejsze chłodzenie jeszcze minutę, bo laptop stygnie, a potem wraca do zwykłej pracy. W trybach Max i Custom tryb gry nie zmienia obrotów. Bezpiecznik działa niezależnie od niego.
 
 Co włącza tryb gry:
 
@@ -145,6 +145,8 @@ nawiew gra --chlodzenie max             # na czas gry oba wentylatory na 100%
 nawiew gra --wykrywanie games           # tylko gry i programy z listy, bez obciążenia
 nawiew gra --wykrywanie off             # tryb gry wyłączony
 ```
+
+Na czas trybu gry usługa przełącza też profil zasilania na Wydajność, w każdym trybie wentylatorów. Robi to przez `powerprofilesctl launch` (power-profiles-daemon), więc po grze profil wraca sam, także gdy usługa się zatrzyma albo ulegnie awarii. Gdy Wydajność jest już włączona, usługa niczego nie zmienia. Wyłącza to `nawiew gra --profil off`.
 
 Tryb gry nie zastępuje GameMode (`gamemoderun %command%` w Steam), który dostraja procesor i priorytety gry. Oba działają razem.
 

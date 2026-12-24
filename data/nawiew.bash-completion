@@ -68,8 +68,9 @@ _nawiew() {
                 case "$prev" in
                     --wykrywanie|--detect) words="all games off" ;;
                     --chlodzenie|--cooling) words="coolboost max" ;;
+                    --profil|--power) words="on off" ;;
                     --dodaj|--add|--usun|--remove) words="" ;;
-                    *) words="--wykrywanie --chlodzenie --dodaj --usun --detect --cooling --add --remove --help" ;;
+                    *) words="--wykrywanie --chlodzenie --profil --dodaj --usun --detect --cooling --power --add --remove --help" ;;
                 esac
                 ;;
             historia|history)

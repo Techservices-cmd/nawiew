@@ -30,6 +30,7 @@ class Settings:
     game_detect: str = "all"
     game_cooling: str = "coolboost"
     game_apps: list[str] = field(default_factory=list)
+    game_power: bool = True              # hold the performance power profile while playing
 
 
 def _clamp_int(value, low: int, high: int, default: int) -> int:
@@ -78,6 +79,8 @@ def sanitize(raw: dict) -> Settings:
         game_cooling=(raw.get("game_cooling")
                       if raw.get("game_cooling") in GAME_COOLING else d.game_cooling),
         game_apps=clean_apps(raw.get("game_apps")),
+        game_power=(raw.get("game_power") if isinstance(raw.get("game_power"), bool)
+                    else d.game_power),
     )
 
 

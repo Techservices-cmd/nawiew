@@ -353,7 +353,7 @@ class GameWatch:
             left = COOLDOWN_SECONDS - (self.clock() - self._last_found)
             cooldown = max(math.ceil(left), 0)
         return {"active": self.active, "name": self.name, "reason": self.reason,
-                "since": self._since, "cooldown": cooldown}
+                "since": self._since, "cooldown": cooldown, "power": "off"}
 
 
 def _ranked(found: list[tuple[float, int, str]]) -> list[str]:
@@ -363,4 +363,5 @@ def _ranked(found: list[tuple[float, int, str]]) -> list[str]:
 
 def idle_info() -> dict:
     """The game mode status before the first scan, or with detection unavailable."""
-    return {"active": False, "name": None, "reason": None, "since": None, "cooldown": None}
+    return {"active": False, "name": None, "reason": None, "since": None, "cooldown": None,
+            "power": "off"}

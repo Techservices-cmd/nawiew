@@ -85,7 +85,8 @@ def validate_request(req: dict) -> dict:
         return {"cmd": cmd, "on": req["on"]}
 
     # set_settings
-    _only(req, {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling", "game_apps"})
+    _only(req, {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling", "game_apps",
+                "game_power"})
     out: dict = {"cmd": cmd}
     if "failsafe_temp" in req:
         out["failsafe_temp"] = _int_in(req["failsafe_temp"], state.FAILSAFE_MIN,
@@ -104,6 +105,10 @@ def validate_request(req: dict) -> dict:
         out["game_cooling"] = req["game_cooling"]
     if "game_apps" in req:
         out["game_apps"] = check_apps(req["game_apps"], ProtocolError)
+    if "game_power" in req:
+        if not isinstance(req["game_power"], bool):
+            raise ProtocolError("game_power: oczekiwano true albo false")
+        out["game_power"] = req["game_power"]
     if len(out) == 1:
         raise ProtocolError("brak ustawień do zmiany")
     return out

@@ -19,6 +19,7 @@ from .args import new_parser
 from .controller import Controller
 from .games import SCAN_SECONDS, GameWatch
 from .history import History
+from .power import PowerHold
 
 log = logging.getLogger("nawiewd")
 
@@ -60,9 +61,11 @@ class Daemon:
                  authorize: Authorizer = default_authorize, interval: float = 1.0,
                  find_backend: Callable[[], hardware.Backend | None] | None = None,
                  history: History | None = None, history_path: str | Path | None = None,
-                 games: GameWatch | None = None, scan_every: float = SCAN_SECONDS):
+                 games: GameWatch | None = None, scan_every: float = SCAN_SECONDS,
+                 power: PowerHold | None = None):
         self.controller = controller
         self.games = games
+        self.power = power
         self.scan_every = scan_every
         self._next_scan = 0.0
         self.history = history if history is not None else History()
@@ -121,6 +124,11 @@ class Daemon:
             writer.close()
         self._subscribers.clear()
         await asyncio.to_thread(self.controller.shutdown)
+        if self.power is not None:
+            try:
+                await asyncio.to_thread(self.power.release)
+            except Exception:
+                log.exception("Cannot give the power profile back")
         try:
             self.socket_path.unlink()
         except FileNotFoundError:
@@ -164,6 +172,16 @@ class Daemon:
         except Exception:  # the fans matter more than game mode
             log.exception("Game detection error")
             info = None
+        if self.power is not None:
+            wanted = bool(info and info.get("active") and s.game_power
+                          and s.game_detect != "off")
+            try:
+                held = await asyncio.to_thread(self.power.update, wanted)
+            except Exception:
+                log.exception("Power profile error")
+                held = "failed"
+            if info is not None:
+                info = {**info, "power": held}
         self.controller.set_game(info)
 
     # ----- clients -------------------------------------------------------
@@ -239,6 +257,8 @@ class Daemon:
 
         if cmd in protocol.WRITE_COMMANDS:
             log.info("%s by uid %d: %s", cmd, uid, {k: v for k, v in req.items() if k != "cmd"})
+            if any(key.startswith("game_") for key in req):
+                self._next_scan = 0.0         # act on game mode changes within a second
             status = await asyncio.to_thread(c.tick)
             self._broadcast(status)
         else:
@@ -314,7 +334,9 @@ def main(argv: list[str] | None = None) -> int:
 
     controller = Controller(backend, settings, Path(args.state))
     daemon = Daemon(controller, args.socket, authorize, args.interval, finder,
-                    history_path=Path(args.state).with_name(HISTORY_FILE), games=GameWatch())
+                    history_path=Path(args.state).with_name(HISTORY_FILE), games=GameWatch(),
+                    # The simulator must not change the real power profile.
+                    power=PowerHold() if args.backend != "mock" else None)
 
     async def runner() -> None:
         loop = asyncio.get_running_loop()
