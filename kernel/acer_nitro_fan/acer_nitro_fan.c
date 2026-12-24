@@ -734,4 +734,4 @@ module_exit(nitro_fan_exit);
 MODULE_AUTHOR("Nawiew contributors");
 MODULE_DESCRIPTION("Fan control for the Acer Nitro 5 AN515-45");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.0.6");
+MODULE_VERSION("1.0.7");

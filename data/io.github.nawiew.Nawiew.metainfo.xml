@@ -72,6 +72,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.7" date="2026-12-25">
+      <description>
+        <p>Tryb gry w historii, lista ostatnich sesji gier i ostrzeżenie, gdy wentylator stoi.</p>
+        <ul>
+          <li>Okresy trybu gry na wykresach historii, w poleceniu „nawiew historia” i w pliku CSV</li>
+          <li>Lista 10 ostatnich sesji trybu gry: kiedy, jak długo, najwyższe temperatury i czy włączył się bezpiecznik, w oknie historii i w poleceniu „nawiew gra --sesje”</li>
+          <li>Ostrzeżenie i powiadomienie, gdy wentylator stoi, choć w trybie Max, Custom albo przy programowym CoolBoost powinien się kręcić</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.6" date="2026-12-24">
       <description>
         <p>Tryb gry: gdy działa gra albo wymagający program, Nawiew chłodzi mocniej, żeby procesor i karta graficzna nie zwalniały od temperatury.</p>
