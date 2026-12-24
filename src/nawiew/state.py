@@ -61,15 +61,14 @@ def load_settings(path: Path) -> Settings:
     return sanitize({k: v for k, v in raw.items() if k in known})
 
 
-def save_settings(path: Path, settings: Settings) -> None:
-    """Write settings atomically (temporary file + rename)."""
+def write_atomic(path: Path, text: str, prefix: str) -> None:
+    """Replace a file in one step (temporary file + rename): a crash leaves the old one."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".state-", dir=path.parent)
+    fd, tmp = tempfile.mkstemp(prefix=prefix, dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(asdict(settings), fh, indent=2)
-            fh.write("\n")
+            fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp, 0o644)
@@ -80,3 +79,8 @@ def save_settings(path: Path, settings: Settings) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def save_settings(path: Path, settings: Settings) -> None:
+    """Write settings atomically."""
+    write_atomic(path, json.dumps(asdict(settings), indent=2) + "\n", ".state-")

@@ -22,6 +22,7 @@ from .history import History
 log = logging.getLogger("nawiewd")
 
 DEFAULT_STATE = "/var/lib/nawiew/state.json"
+HISTORY_FILE = "history.json"          # next to the settings, kept across restarts
 ADMIN_GROUPS = ("sudo", "admin", "wheel", "nawiew")
 BACKEND_RETRY_TICKS = 10
 MAX_CLIENT_BUFFER = 256 * 1024
@@ -57,9 +58,10 @@ class Daemon:
     def __init__(self, controller: Controller, socket_path: str | Path,
                  authorize: Authorizer = default_authorize, interval: float = 1.0,
                  find_backend: Callable[[], hardware.Backend | None] | None = None,
-                 history: History | None = None):
+                 history: History | None = None, history_path: str | Path | None = None):
         self.controller = controller
         self.history = history if history is not None else History()
+        self.history_path = Path(history_path) if history_path is not None else None
         self.socket_path = Path(socket_path)
         self.authorize = authorize
         self.interval = interval
@@ -84,6 +86,14 @@ class Daemon:
         log.info("Listening on %s", self.socket_path)
 
     async def run(self) -> None:
+        if self.history_path is not None:
+            try:       # the fans matter more than the chart: never fail to start over it
+                restored = self.history.restore(self.history_path, time.time())
+            except Exception:
+                log.exception("Cannot restore history from %s", self.history_path)
+                restored = 0
+            if restored:
+                log.info("History restored: %d steps", restored)
         await self.start()
         await asyncio.to_thread(self.controller.tick)
         sdnotify.notify("READY=1\nSTATUS=Sterowanie wentylatorami aktywne")
@@ -111,6 +121,11 @@ class Daemon:
         except FileNotFoundError:
             pass
         log.info("Stopped, fans returned to Auto")
+        if self.history_path is not None:
+            try:
+                await asyncio.to_thread(self.history.save, self.history_path)
+            except Exception as exc:
+                log.warning("Cannot save history to %s: %s", self.history_path, exc)
 
     async def _tick_loop(self) -> None:
         loop = asyncio.get_running_loop()
@@ -281,7 +296,8 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Fan driver: %s (%s)", backend.label, backend.path)
 
     controller = Controller(backend, settings, Path(args.state))
-    daemon = Daemon(controller, args.socket, authorize, args.interval, finder)
+    daemon = Daemon(controller, args.socket, authorize, args.interval, finder,
+                    history_path=Path(args.state).with_name(HISTORY_FILE))
 
     async def runner() -> None:
         loop = asyncio.get_running_loop()

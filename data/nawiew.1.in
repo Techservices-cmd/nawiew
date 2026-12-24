@@ -76,7 +76,8 @@ Temperatury i obroty z ostatnich 30 minut, ze średnimi z 5 sekund:
 wartości teraz, najwyższe i średnie, przebieg każdej wartości w jednej linii oraz okresy działania
 bezpiecznika.
 Historię zbiera usługa, więc obejmuje też czas bez okna i bez terminala.
-Ginie przy restarcie usługi albo komputera.
+Usługa zapisuje ją przy zatrzymaniu i wczytuje przy starcie, więc restart usługi
+albo aktualizacja paczki zostawia tylko przerwę w danych.
 .RS
 .TP
 .B \-\-csv

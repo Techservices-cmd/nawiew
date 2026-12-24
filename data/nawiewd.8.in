@@ -89,6 +89,12 @@ Gniazdo usługi.
 .I /var/lib/nawiew/state.json
 Zapisane ustawienia.
 .TP
+.I /var/lib/nawiew/history.json
+Historia z ostatnich 30 minut, zapisana przy zatrzymaniu usługi.
+Usługa wczytuje ją przy starcie i usuwa plik.
+Leży w tym samym katalogu co plik podany w
+.BR \-\-state .
+.TP
 .I /usr/lib/systemd/system/nawiew.service
 Jednostka systemd.
 .SH ZOBACZ TEŻ
