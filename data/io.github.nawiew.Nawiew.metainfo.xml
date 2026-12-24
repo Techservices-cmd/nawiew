@@ -72,6 +72,18 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.6" date="2026-12-24">
+      <description>
+        <p>Tryb gry: gdy działa gra albo wymagający program, Nawiew chłodzi mocniej, żeby procesor i karta graficzna nie zwalniały od temperatury.</p>
+        <ul>
+          <li>Usługa sama rozpoznaje gry Steam, gry Windows uruchamiane przez Wine i Protona, Lutris i gamescope</li>
+          <li>Własna lista wymagających programów i wykrywanie dużego obciążenia procesora, na przykład przy kompilacji albo renderowaniu</li>
+          <li>W trybie Auto tryb gry włącza CoolBoost albo oba wentylatory na 100%, a po grze czeka minutę, aż laptop ostygnie</li>
+          <li>Na czas gry profil zasilania Wydajność, jeśli działa power-profiles-daemon i włączony jest inny profil</li>
+          <li>Polecenie „nawiew gra”, zdanie o trybie gry w oknie i grupa „Tryb gry” w ustawieniach</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.5" date="2026-12-24">
       <description>
         <p>Historia po restarcie usługi, raport diagnostyczny i szybkie akcje. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.4.</p>
