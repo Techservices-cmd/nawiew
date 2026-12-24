@@ -41,36 +41,10 @@ body:
       required: true
 
   - type: textarea
-    id: sprzet
+    id: diagnostyka
     attributes:
-      label: Model, BIOS i jądro
-      description: "Wynik poleceń: `cat /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version` i `uname -r`"
+      label: Diagnostyka
+      description: "Wynik polecenia `nawiew diagnostyka`: wersja, model, BIOS, jądro, sterowniki, stan i dziennik usługi. Jeśli raport prosi o `sudo`, uruchom `sudo nawiew diagnostyka`. Wersje starsze niż ta z tym poleceniem: wklej wyniki `nawiew --version`, `cat /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version`, `uname -r`, `nawiew --json` i `journalctl -u nawiew -b --no-pager | tail -n 100`."
       render: text
     validations:
       required: true
-
-  - type: input
-    id: wersja
-    attributes:
-      label: Wersja Nawiewu
-      description: "Wynik polecenia `nawiew --version`"
-    validations:
-      required: true
-
-  - type: textarea
-    id: stan
-    attributes:
-      label: Stan usługi
-      description: "Wynik polecenia `nawiew --json`. Jeśli polecenie zgłasza błąd, wklej komunikat."
-      render: json
-    validations:
-      required: true
-
-  - type: textarea
-    id: dziennik
-    attributes:
-      label: Dziennik usługi
-      description: "Wynik polecenia `journalctl -u nawiew -b --no-pager | tail -n 100`. Jeśli nic nie pokazuje, dopisz na początku `sudo`."
-      render: text
-    validations:
-      required: false

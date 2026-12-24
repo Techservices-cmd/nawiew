@@ -89,6 +89,26 @@ albo
 .BR nie ,
 gotowe do otwarcia w arkuszu.
 .RE
+.TP
+.BR diagnostyka ", " diagnostics
+Raport do zgłoszenia błędu: wersja Nawiewu, model, BIOS i jądro, czujniki hwmon,
+moduły
+.B acer_wmi
+(z wartością
+.BR force_caps )
+i
+.BR acer_nitro_fan ,
+plik
+.IR /etc/modprobe.d/nawiew\-acer\-wmi.conf ,
+stan Secure Boot, stan usługi oraz najwyżej 40 ostatnich wpisów jej dziennika
+od startu systemu.
+Raport nie zawiera nazwy komputera ani numerów seryjnych.
+Działa także wtedy, gdy usługa nie odpowiada.
+Jeśli konto nie widzi dziennika systemowego, raport podpowiada uruchomienie przez
+.BR sudo .
+Z
+.B \-\-json
+ten sam raport jest obiektem JSON.
 .SH OPCJE
 .TP
 .B \-\-json
@@ -116,7 +136,8 @@ firmware.
 Odczyt
 .RB ( status ,
 .BR watch ,
-.BR historia )
+.BR historia ,
+.BR diagnostyka )
 działa dla każdego użytkownika.
 Zmiany
 .RB ( auto ,
@@ -135,7 +156,9 @@ albo
 .B 0
 Polecenie się udało (także po przerwaniu
 .B watch
-przez Ctrl+C).
+przez Ctrl+C, a przy
+.B diagnostyka
+także bez działającej usługi).
 .TP
 .B 1
 Usługa nie odpowiada albo odrzuciła polecenie, na przykład z powodu braku uprawnień.
@@ -169,6 +192,9 @@ Ostatnie pół godziny do pliku dla arkusza.
 .TP
 .B nawiew \-\-json status
 Stan w formacie JSON, na przykład dla skryptu.
+.TP
+.B nawiew diagnostyka > nawiew\-diagnostyka.txt
+Raport do dołączenia do zgłoszenia błędu.
 .SH ZOBACZ TEŻ
 .BR nawiew\-gui (1),
 .BR nawiewd (8),

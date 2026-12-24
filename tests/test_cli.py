@@ -140,6 +140,35 @@ class CliTests(unittest.TestCase):
         code, _, err = cli.main(["--socket", "/nonexistent/x.sock"]), None, None
         self.assertEqual(code, 1)
 
+    def test_diagnostics(self):
+        lines = ["2026-12-24T00:20:40+01:00 nawiewd[1]: INFO Listening on /run/nawiew/nawiew.sock"]
+        with mock.patch("nawiew.diagnostics.journal", return_value=lines):
+            for name in ("diagnostyka", "diagnostics"):
+                code, out, _ = self.run_cli(name)
+                self.assertEqual(code, 0)
+                self.assertTrue(out.startswith("Nawiew "))
+                for part in ("Sterowniki:", "Stan usługi:", "symulator (bez sprzętu)",
+                             "Dziennik usługi", lines[0]):
+                    self.assertIn(part, out)
+
+    def test_diagnostics_json(self):
+        with mock.patch("nawiew.diagnostics.journal", return_value=["wpis"]):
+            code, out, _ = self.run_cli("--json", "diagnostyka")
+        data = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(set(data), {"version", "model", "bios", "kernel", "drivers", "status",
+                                     "journal"})
+        self.assertEqual(data["status"]["backend"], "mock")
+        self.assertEqual(data["journal"], ["wpis"])
+
+    def test_diagnostics_without_the_service(self):
+        out = io.StringIO()
+        with mock.patch("nawiew.diagnostics.journal", return_value=None), \
+                contextlib.redirect_stdout(out):
+            code = cli.main(["--socket", "/nonexistent/x.sock", "diagnostyka"])
+        self.assertEqual(code, 0)
+        self.assertIn("Stan usługi: brak połączenia z usługą nawiew", out.getvalue())
+
 
 def snapshot(**fields) -> dict:
     snap = {"step": 5, "slots": 360, "age": 1800,

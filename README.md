@@ -150,7 +150,7 @@ Gdy włączy się bezpiecznik, a okno jest zminimalizowane albo w tle, Nawiew po
 
 Żeby powiadomienia przychodziły zawsze, włącz w ustawieniach „Działanie w tle”. Nawiew startuje wtedy po zalogowaniu bez okna (`nawiew-gui --w-tle`), a zamknięcie okna tylko je chowa. Całkiem zamyka go „Zakończ” w menu albo Ctrl+Q. Działający w tle Nawiew zajmuje około 70 MB pamięci. Ustawienie to plik `~/.config/autostart/io.github.nawiew.Nawiew.desktop`. Wyłączenie przełącznika go usuwa, a po odinstalowaniu paczki system go pomija.
 
-W menu, w „O aplikacji Nawiew”, jest przycisk „Zgłoś błąd” i strona „Rozwiązywanie problemów”. Ta druga zbiera do skopiowania dane, o które pyta zgłoszenie błędu: wersję, model, BIOS, jądro i stan usługi.
+W menu, w „O aplikacji Nawiew”, jest przycisk „Zgłoś błąd” i strona „Rozwiązywanie problemów”. Ta druga zbiera do skopiowania dane, o które pyta zgłoszenie błędu: wersję, model, BIOS, jądro, sterowniki i stan usługi. To samo razem z dziennikiem usługi wypisuje w terminalu `nawiew diagnostyka`.
 
 ## Polecenie `nawiew`
 
@@ -165,6 +165,7 @@ nawiew ustawienia --bezpiecznik 85
 nawiew watch                # podgląd na żywo, Ctrl+C kończy
 nawiew historia             # ostatnie 30 minut: teraz, najwyżej, średnio, bezpiecznik
 nawiew historia --csv > historia.csv
+nawiew diagnostyka          # raport do zgłoszenia błędu
 nawiew --json               # stan dla skryptów
 ```
 
@@ -191,6 +192,14 @@ Skrypt przywraca Auto, zatrzymuje usługę, usuwa paczki `nawiew` i `nawiew-dkms
 Klucz DKMS zostaje w MOK, bo mogą go używać inne moduły DKMS, na przykład sterownik NVIDIA. Usunięcie: `sudo mokutil --delete <plik certyfikatu>`.
 
 ## Gdy coś nie działa
+
+Do zgłoszenia błędu dołącz wynik polecenia:
+
+```bash
+nawiew diagnostyka
+```
+
+Raport zawiera wersję Nawiewu, model, BIOS, jądro, stan sterowników (czujniki hwmon, `acer_wmi` z `force_caps`, moduł DKMS, plik w `/etc/modprobe.d`, Secure Boot), stan usługi i ostatnie wpisy jej dziennika. Nie zawiera nazwy komputera ani numerów seryjnych. Jeśli w części „Dziennik usługi” jest prośba o `sudo`, uruchom `sudo nawiew diagnostyka`. Polecenie działa także wtedy, gdy usługa nie odpowiada.
 
 ### Aplikacja pokazuje „Usługa nawiew nie działa”
 

@@ -38,7 +38,7 @@ _nawiew() {
         if [[ "$cur" == -* ]]; then
             words="--json --version --help"
         else
-            words="status auto max custom coolboost ustawienia settings watch historia history"
+            words="status auto max custom coolboost ustawienia settings watch historia history diagnostyka diagnostics"
         fi
     else
         case "$cmd" in

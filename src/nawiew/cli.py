@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from . import __version__, protocol
+from . import __version__, diagnostics, protocol
 from .args import PolishArgumentParser, PolishHelpFormatter
 from .args import polish as _polish
 from .client import Client, DaemonError
@@ -150,6 +150,9 @@ def build_parser() -> argparse.ArgumentParser:
                               help="temperatury i obroty z ostatnich 30 minut"))
     h.add_argument("--csv", action="store_true",
                    help="dane w formacie CSV (średniki, przecinek dziesiętny)")
+    _polish(sub.add_parser("diagnostyka", aliases=["diagnostics"], **sub_kw,
+                           help="raport do zgłoszenia błędu: wersja, sprzęt, sterowniki, "
+                                "stan i dziennik usługi"))
     return p
 
 
@@ -199,6 +202,17 @@ def main(argv: list[str] | None = None) -> int:
                       end="")
             else:
                 print(format_history(snap))
+        elif cmd in ("diagnostyka", "diagnostics"):
+            try:
+                status = client.call({"cmd": "status"})
+            except DaemonError:
+                status = None              # the report says so; the rest still helps
+            data = diagnostics.collect(status)
+            lines = diagnostics.journal()
+            if args.json:
+                print(json.dumps({**data, "journal": lines}, ensure_ascii=False, indent=2))
+            else:
+                print(diagnostics.render(data, lines, with_journal=True), end="")
         elif cmd == "watch":
             for st in client.subscribe():
                 if args.json:
