@@ -72,6 +72,17 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.5" date="2026-12-24">
+      <description>
+        <p>Historia po restarcie usługi, raport diagnostyczny i szybkie akcje. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.4.</p>
+        <ul>
+          <li>Historia z ostatnich 30 minut zostaje po restarcie usługi i aktualizacji paczki, a czas bez usługi widać na wykresie jako przerwę</li>
+          <li>Polecenie „nawiew diagnostyka” zbiera do zgłoszenia błędu wersję, sprzęt, sterowniki, stan usługi i jej dziennik</li>
+          <li>Szybkie akcje w menu ikony: historia temperatur oraz tryby Auto, Max i Custom</li>
+          <li>Strona „Rozwiązywanie problemów” w oknie „O aplikacji” pokazuje też stan sterowników</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-24">
       <description>
         <p>Bezpiecznik w historii, wykresy z klawiatury i strony man. Sterowanie wentylatorami działa tak samo jak w wersji 1.0.3.</p>
