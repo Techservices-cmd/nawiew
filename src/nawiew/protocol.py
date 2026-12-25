@@ -3,6 +3,7 @@
 import json
 
 from . import state
+from .history import RANGES as HISTORY_RANGES
 
 DEFAULT_SOCKET = "/run/nawiew/nawiew.sock"
 MAX_MESSAGE = 4096
@@ -65,6 +66,12 @@ def validate_request(req: dict) -> dict:
     if not isinstance(cmd, str) or cmd not in READ_COMMANDS | WRITE_COMMANDS:
         raise ProtocolError(f"nieznane polecenie: {cmd!r}")
 
+    if cmd == "history":
+        _only(req, {"range"})
+        rng = req.get("range", "recent")
+        if rng not in HISTORY_RANGES:
+            raise ProtocolError("range: recent albo day")
+        return {"cmd": cmd, "range": rng}
     if cmd in READ_COMMANDS or cmd == "clear_sessions":
         _only(req, set())
         return {"cmd": cmd}

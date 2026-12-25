@@ -1,7 +1,10 @@
-"""The last half hour of temperatures and fan speeds, for the history charts.
+"""The last half hour of temperatures and fan speeds, for the history charts, and the
+last day.
 
 nawiewd adds every status it computes; the window asks for a snapshot. Samples are
-averaged over STEP_SECONDS, so half an hour is 360 points per field. Time comes from
+averaged over STEP_SECONDS, so half an hour is 360 points per field. The day keeps the
+highest value of each minute instead (`peak`), 1440 points: a short burst of heat in
+the evening must not melt into a mean. Time comes from
 the wall clock: a suspended laptop leaves a gap instead of joining the two ends.
 "failsafe" is True for a step in which the failsafe held the fans at maximum at any
 moment, so even a short episode stays visible. "game" works the same way for game mode.
@@ -22,6 +25,9 @@ log = logging.getLogger(__name__)
 
 STEP_SECONDS = 5
 KEEP_SECONDS = 30 * 60
+DAY_STEP_SECONDS = 60
+DAY_KEEP_SECONDS = 24 * 3600
+RANGES = ("recent", "day")             # what the history request may ask for
 FIELDS = ("cpu_temp", "gpu_temp", "cpu_rpm", "gpu_rpm", "failsafe", "game")
 FLAGS = ("failsafe", "game")         # True for a step if it was on at any moment
 FILE_FORMAT = 1
@@ -34,9 +40,11 @@ def _number(value) -> bool:
             and math.isfinite(value))
 
 
-def _parse(data, step: float) -> list[tuple[int, tuple]] | None:
+def _parse(data, step: float, peak: bool = False) -> list[tuple[int, tuple]] | None:
     """Steps from a saved file in FIELDS order, or None if anything is off."""
     if not isinstance(data, dict) or data.get("format") != FILE_FORMAT or data.get("step") != step:
+        return None
+    if data.get("peak", False) is not peak:
         return None
     names, samples = data.get("fields"), data.get("samples")
     if (not isinstance(names, list) or not all(isinstance(n, str) for n in names)
@@ -79,9 +87,11 @@ def _values(status: dict) -> tuple:
 
 
 class History:
-    def __init__(self, step: float = STEP_SECONDS, keep: float = KEEP_SECONDS):
+    def __init__(self, step: float = STEP_SECONDS, keep: float = KEEP_SECONDS,
+                 peak: bool = False):
         self.step = step
         self.slots = max(1, int(round(keep / step)))
+        self.peak = peak
         self._reset()
 
     def _reset(self) -> None:
@@ -89,6 +99,7 @@ class History:
         self._bucket: int | None = None
         self._sums = [0.0] * len(FIELDS)
         self._counts = [0] * len(FIELDS)
+        self._peaks: list[float | None] = [None] * len(FIELDS)
         self._first: float | None = None
 
     def add(self, status: dict, now: float) -> None:
@@ -104,6 +115,8 @@ class History:
             if value is not None:
                 self._sums[i] += value
                 self._counts[i] += 1
+                if self._peaks[i] is None or value > self._peaks[i]:
+                    self._peaks[i] = value
 
     def _average(self) -> tuple:
         out = []
@@ -114,8 +127,8 @@ class History:
             if field in FLAGS:
                 out.append(self._sums[i] > 0)
                 continue
-            mean = self._sums[i] / self._counts[i]
-            out.append(round(mean) if field.endswith("_rpm") else round(mean, 1))
+            value = self._peaks[i] if self.peak else self._sums[i] / self._counts[i]
+            out.append(round(value) if field.endswith("_rpm") else round(value, 1))
         return tuple(out)
 
     def _flush(self) -> None:
@@ -125,6 +138,7 @@ class History:
             self._samples.append((self._bucket, self._average()))
         self._sums = [0.0] * len(FIELDS)
         self._counts = [0] * len(FIELDS)
+        self._peaks = [None] * len(FIELDS)
         while self._samples and self._samples[0][0] <= self._bucket - self.slots:
             self._samples.popleft()
 
@@ -144,7 +158,7 @@ class History:
             end -= 1
         start = end - self.slots + 1
         present = [b for b in rows if start <= b <= end]
-        out: dict = {"step": self.step, "slots": self.slots,
+        out: dict = {"step": self.step, "slots": self.slots, "peak": self.peak,
                      "age": int(now - self._first) if self._first is not None else 0}
         first = min(present) if present else end + 1
         for i, field in enumerate(FIELDS):
@@ -155,16 +169,19 @@ class History:
 
     def dump(self) -> dict:
         """Everything load() needs, the step in progress included."""
-        return {"format": FILE_FORMAT, "step": self.step, "fields": list(FIELDS),
-                "first": self._first,
-                "samples": [[b, list(v)] for b, v in sorted(self._rows().items())]}
+        out = {"format": FILE_FORMAT, "step": self.step, "fields": list(FIELDS),
+               "first": self._first,
+               "samples": [[b, list(v)] for b, v in sorted(self._rows().items())]}
+        if self.peak:
+            out["peak"] = True             # only the day file; 1.0.7 reads the other one
+        return out
 
     def load(self, data, now: float) -> int:
         """Take over steps written by dump() that still fit the window; returns how many.
 
         A file that does not match in any detail is ignored whole, and so is one with
         steps after `now`: the clock went back, as add() treats it."""
-        rows = _parse(data, self.step)
+        rows = _parse(data, self.step, self.peak)
         end = int(now // self.step)
         if not rows or rows[-1][0] > end:
             return 0

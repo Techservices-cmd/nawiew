@@ -74,7 +74,7 @@ _nawiew() {
                 esac
                 ;;
             historia|history)
-                words="--csv --help"
+                words="--doba --csv --day --help"
                 ;;
             *)
                 words="--help"

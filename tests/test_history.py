@@ -299,9 +299,14 @@ class HistoryFileTests(unittest.TestCase):
 class ProtocolTests(unittest.TestCase):
     def test_history_is_a_read_command(self):
         self.assertIn("history", protocol.READ_COMMANDS)
-        self.assertEqual(protocol.validate_request({"cmd": "history", "id": 3}), {"cmd": "history"})
-        with self.assertRaises(protocol.ProtocolError):
-            protocol.validate_request({"cmd": "history", "minutes": 5})
+        self.assertEqual(protocol.validate_request({"cmd": "history", "id": 3}),
+                         {"cmd": "history", "range": "recent"})
+        self.assertEqual(protocol.validate_request({"cmd": "history", "range": "day"}),
+                         {"cmd": "history", "range": "day"})
+        for bad in ({"cmd": "history", "minutes": 5}, {"cmd": "history", "range": "week"},
+                    {"cmd": "history", "range": 1}):
+            with self.assertRaises(protocol.ProtocolError):
+                protocol.validate_request(bad)
 
 
 class DaemonHistoryTests(DaemonTestCase):

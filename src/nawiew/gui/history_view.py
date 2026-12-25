@@ -27,11 +27,11 @@ FAILSAFE_ON = "bezpiecznik włączony"
 GAME_ON = "tryb gry"
 LANE_WIDTH = 4                  # game mode periods: a bar in the margin above the plot
 REFRESH_SECONDS = 5
-MARKS_MIN = (30, 20, 10, 0)
-TIME_LABELS = (
-    ("30 min temu", "20 min temu", "10 min temu", "teraz"),
-    ("30 min", "20 min", "10 min", "teraz"),
-)
+DAY_REFRESH_SECONDS = 30        # the day moves on by a minute at a time
+RANGES = (("recent", "30 minut"), ("day", "24 godziny"))
+OLD_DAY_SERVICE = ("Usługa nie zbiera jeszcze historii z całej doby",
+                   "Działa starsza wersja usługi. Uruchom ją ponownie: "
+                   "sudo systemctl restart nawiew")
 
 
 def _with_alpha(color: Gdk.RGBA, alpha: float) -> Gdk.RGBA:
@@ -58,10 +58,11 @@ def fmt_value(kind: str, value: float | None) -> str:
 
 
 class HistoryChart(Gtk.Widget):
-    """Two lines (CPU, GPU) over the last half hour, one y axis, optional reference line.
+    """Two lines (CPU, GPU) over the last half hour or day, one y axis, optional reference line.
 
     The pointer or the keyboard picks a step: arrows move by one step, Shift with an
-    arrow by a minute, Home and End jump to the ends and Escape hides the crosshair.
+    arrow by a minute (by an hour in the day), Home and End jump to the ends and Escape
+    hides the crosshair.
     """
 
     __gtype_name__ = "NawiewHistoryChart"
@@ -78,6 +79,7 @@ class HistoryChart(Gtk.Widget):
         self.data: dict[str, list] = {"cpu": [], "gpu": []}
         self.slots = 360
         self.step = 5
+        self.peak = False                 # the day: highest value of each minute
         self.reference: tuple[float, str] | None = None
         self.flags: list = []
         self.games: list = []
@@ -103,8 +105,9 @@ class HistoryChart(Gtk.Widget):
 
     def set_data(self, data: dict[str, list], slots: int, step: float,
                  reference: tuple[float, str] | None = None, flags: list | None = None,
-                 games: list | None = None) -> None:
+                 games: list | None = None, peak: bool = False) -> None:
         self.data, self.slots, self.step, self.reference = data, slots, step, reference
+        self.peak = peak
         self.flags = flags or []
         self.games = games or []
         n = self._n()
@@ -136,10 +139,11 @@ class HistoryChart(Gtk.Widget):
     def _time_marks(self, box: chart.Box) -> list[tuple[str, float, str]]:
         """(text, x, align) for the time axis; shorter words, then fewer, when narrow."""
         left, _top, width, _height = box
-        xs = [left + width * (self.slots - 1 - m * 60 / self.step) / max(1, self.slots - 1)
-              for m in MARKS_MIN]
-        aligns = ["left", "center", "center", "right"]
-        full = [list(zip(words, xs, aligns)) for words in TIME_LABELS]
+        marks = chart.time_marks(self.slots, self.step)
+        xs = [left + width * (self.slots - 1 - ago / self.step) / max(1, self.slots - 1)
+              for _long, _short, ago in marks]
+        aligns = ["left"] + ["center"] * (len(marks) - 2) + ["right"]
+        full = [list(zip([m[k] for m in marks], xs, aligns)) for k in (0, 1)]
         variants = full + [[marks[0], marks[-1]] for marks in full]
         for marks in variants:
             spans = []
@@ -186,7 +190,7 @@ class HistoryChart(Gtk.Widget):
         elif keyval in (Gdk.KEY_End, Gdk.KEY_KP_End):
             target = n - 1
         elif keyval in (Gdk.KEY_Left, Gdk.KEY_KP_Left, Gdk.KEY_Right, Gdk.KEY_KP_Right):
-            size = max(1, round(60 / self.step)) if state & Gdk.ModifierType.SHIFT_MASK else 1
+            size = chart.jump(self.slots, self.step) if state & Gdk.ModifierType.SHIFT_MASK else 1
             sign = -1 if keyval in (Gdk.KEY_Left, Gdk.KEY_KP_Left) else 1
             target = chart.nudge(self.hover, n, sign * size)
         else:
@@ -454,8 +458,12 @@ class Section(Gtk.Box):
             _latest, high, mean = result
             highs.append(f"{name} {fmt_value(self.kind, high)}")
             means.append(f"{name} {fmt_value(self.kind, mean)}")
-        text = (f"Najwyżej: {', '.join(highs)}. Średnio: {', '.join(means)}."
-                if highs else "")
+        # A mean of minute peaks would only look like an average: the day leaves it out.
+        text = ""
+        if highs:
+            text = f"Najwyżej: {', '.join(highs)}."
+            if not self.chart.peak:
+                text += f" Średnio: {', '.join(means)}."
         flags, games, step = self.chart.flags, self.chart.games, self.chart.step
         self.band_key.set_visible(bool(chart.episodes(flags)))
         self.game_key.set_visible(bool(chart.episodes(games)))
@@ -474,6 +482,8 @@ class HistoryDialog(Adw.Dialog):
         self.conn = connection
         self.snapshot: dict | None = None
         self.fetched_at = 0.0
+        self.range = "recent"
+        self._asked: dict[str, float] = {}    # range: when it was last asked for
         self._timer = 0
 
         view = Adw.ToolbarView()
@@ -482,6 +492,13 @@ class HistoryDialog(Adw.Dialog):
                                       tooltip_text="Skopiuj dane jako CSV", sensitive=False)
         self.copy_button.connect("clicked", self._copy)
         header.pack_start(self.copy_button)
+        self.ranges = Adw.ToggleGroup(css_classes=["round"])
+        for name, label in RANGES:
+            self.ranges.add(Adw.Toggle(name=name, label=label))
+        self.ranges.set_active_name(self.range)
+        self.ranges.update_property([Gtk.AccessibleProperty.LABEL], ["Zakres historii"])
+        self.ranges.connect("notify::active-name", self._on_range)
+        header.set_title_widget(self.ranges)
         view.add_top_bar(header)
 
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
@@ -589,9 +606,25 @@ class HistoryDialog(Adw.Dialog):
             self._timer = 0
 
     def _refresh(self) -> bool:
-        self.conn.request({"cmd": "history"}, self._on_reply)
+        rng, now = self.range, time.monotonic()
+        every = DAY_REFRESH_SECONDS if rng == "day" else 0
+        if now - self._asked.get(rng, -every) >= every:
+            self._asked[rng] = now
+            # Without the field an older service still answers the half hour.
+            request = {"cmd": "history", "range": "day"} if rng == "day" else {"cmd": "history"}
+            self.conn.request(request, lambda reply: self._on_reply(reply, rng))
         self.conn.request({"cmd": "sessions"}, self._on_sessions)
         return GLib.SOURCE_CONTINUE
+
+    def _on_range(self, *_args) -> None:
+        name = self.ranges.get_active_name()
+        if name not in dict(RANGES) or name == self.range:
+            return
+        self.range = name
+        self._asked.pop(name, None)
+        for section in (self.temp, self.rpm):
+            section.chart.set_hover(None)
+        self._refresh()
 
     def _show_message(self, title: str, text: str) -> None:
         self.message.set_title(title)
@@ -600,10 +633,14 @@ class HistoryDialog(Adw.Dialog):
         self.stack.set_visible_child_name("message")
         self.copy_button.set_sensitive(False)
 
-    def _on_reply(self, reply: dict) -> None:
+    def _on_reply(self, reply: dict, rng: str = "recent") -> None:
+        if rng != self.range:
+            return                        # asked for before the switch
         if not reply.get("ok"):
             error = reply.get("error", "")
-            if "nieznane polecenie" in error:
+            if "nieznane pola" in error:
+                self._show_message(*OLD_DAY_SERVICE)
+            elif "nieznane polecenie" in error:
                 self._show_message(
                     "Usługa nie zbiera jeszcze historii",
                     "Działa starsza wersja usługi. Uruchom ją ponownie: "
@@ -621,11 +658,14 @@ class HistoryDialog(Adw.Dialog):
         reference = (failsafe, f"Bezpiecznik {failsafe}°C") if failsafe else None
         flags = snap.get("failsafe")           # absent from a 1.0.3 service
         games = snap.get("game")               # absent from a 1.0.6 service
+        peak = bool(snap.get("peak"))
         self.temp.chart.set_data({"cpu": snap["cpu_temp"], "gpu": snap["gpu_temp"]},
-                                 snap["slots"], snap["step"], reference, flags, games)
+                                 snap["slots"], snap["step"], reference, flags, games, peak)
         self.rpm.chart.set_data({"cpu": snap["cpu_rpm"], "gpu": snap["gpu_rpm"]},
-                                snap["slots"], snap["step"], flags=flags, games=games)
-        intro = f"Ostatnie 30 minut, średnie z {snap['step']} sekund."
+                                snap["slots"], snap["step"], flags=flags, games=games, peak=peak)
+        detail = ("najwyższe wartości z każdej minuty" if peak
+                  else f"średnie z {snap['step']:g} sekund")
+        intro = f"{chart.window_name(snap['slots'], snap['step'])}, {detail}."
         if snap["age"] < snap["slots"] * snap["step"]:
             intro += f" Usługa zbiera dane {chart.since(snap['age'])}."
         self.intro.set_label(intro)
@@ -658,8 +698,9 @@ class HistoryDialog(Adw.Dialog):
     def _copy(self, _button) -> None:
         if self.snapshot is None:
             return
+        stamp = "%Y-%m-%d %H:%M" if self.snapshot.get("peak") else "%H:%M:%S"
         text = chart.to_csv(self.snapshot, self.fetched_at,
-                            lambda t: time.strftime("%H:%M:%S", time.localtime(t)))
+                            lambda t: time.strftime(stamp, time.localtime(t)))
         self.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(text))
         rows = len(self.snapshot["cpu_temp"])
         word = chart.plural(rows, "wiersz", "wiersze", "wierszy")

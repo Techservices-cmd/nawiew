@@ -166,6 +166,8 @@ HISTORY_ROWS = (("cpu_temp", "CPU °C"), ("gpu_temp", "GPU °C"),
                 ("cpu_rpm", "CPU obr./min"), ("gpu_rpm", "GPU obr./min"))
 OLD_SERVICE = ("Usługa nie zbiera jeszcze historii, bo działa jej starsza wersja. "
                "Uruchom ją ponownie: sudo systemctl restart nawiew")
+OLD_DAY_SERVICE = ("Usługa nie zbiera jeszcze historii z całej doby, bo działa jej starsza "
+                   "wersja. Uruchom ją ponownie: sudo systemctl restart nawiew")
 
 
 def _plain(value) -> str:
@@ -184,12 +186,14 @@ def format_history(snap: dict) -> str:
     if not any(snap[field] for field, _name in HISTORY_ROWS):
         return "Usługa dopiero zaczęła zbierać dane. Pierwsze punkty pojawią się za kilka sekund."
     step, slots = snap["step"], snap["slots"]
-    minutes = round(slots * step / 60)
-    intro = (f"Ostatnie {minutes} {chart.plural(minutes, 'minuta', 'minuty', 'minut')}, "
-             f"średnie z {step:g} s.")
+    peak = bool(snap.get("peak"))           # the day: highest values of each minute
+    detail = "najwyższe wartości z każdej minuty" if peak else f"średnie z {step:g} s"
+    intro = f"{chart.window_name(slots, step)}, {detail}."
     if snap.get("age", 0) < slots * step:
         intro += f" Usługa zbiera dane {chart.since(snap['age'])}."
-    lines = [intro, "", f"{'':14}{'teraz':>7}{'najwyżej':>10}  {'kiedy':<13}{'średnio':>8}"]
+    # A mean of minute peaks would only look like an average: the day leaves it out.
+    head = f"{'':14}{'teraz':>7}{'najwyżej':>10}  {'kiedy':<16}"
+    lines = [intro, "", head.rstrip() if peak else head + f"{'średnio':>8}"]
     for field, name in HISTORY_ROWS:
         values = snap[field]
         found = chart.stats(values)
@@ -199,18 +203,18 @@ def format_history(snap: dict) -> str:
         latest, high, mean = found
         last = max(i for i, v in enumerate(values) if v == high)
         when = _when(min((len(values) - 1 - last) * step, snap.get("age", 0)))
-        lines.append(f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<13}"
-                     f"{_plain(mean):>8}")
+        row = f"{name:14}{_plain(latest):>7}{_plain(high):>10}  {when:<16}"
+        lines.append(row.rstrip() if peak else row + f"{_plain(mean):>8}")
     notes = [text for text in (chart.failsafe_summary(snap.get("failsafe") or [], step),
                                chart.game_summary(snap.get("game") or [], step)) if text]
     if notes:
         lines += ["", " ".join(notes)]
 
-    group = max(1, round(60 / step))
+    group, covers = chart.spark_group(slots, step)
     temp = chart.axis([snap["cpu_temp"], snap["gpu_temp"]], (10, 20, 50), 20)
     rpm = chart.axis([snap["cpu_rpm"], snap["gpu_rpm"]], (500, 1000, 2000, 5000), 1000,
                      floor=0)
-    lines += ["", "Przebieg, jeden znak to najwyższa wartość z minuty:"]
+    lines += ["", f"Przebieg, jeden znak to najwyższa wartość z {covers}:"]
     width = 0
     for field, name in HISTORY_ROWS:
         lo, hi, _lines = temp if field.endswith("temp") else rpm
@@ -220,7 +224,7 @@ def format_history(snap: dict) -> str:
     games = snap.get("game") or []
     if chart.episodes(games):
         lines.append(f"{'Tryb gry':14}{chart.lane(games, slots, group)}")
-    start = f"{minutes} min temu"
+    start = chart.time_marks(slots, step)[0][0]
     lines.append(f"{'':14}{start:<{max(len(start) + 1, width - 5)}}teraz")
     return "\n".join(lines)
 
@@ -285,7 +289,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--wyczysc-sesje", "--clear-sessions", dest="clear_sessions",
                    action="store_true", help="zapomnij zapisane sesje trybu gry")
     h = _polish(sub.add_parser("historia", aliases=["history"], **sub_kw,
-                              help="temperatury i obroty z ostatnich 30 minut"))
+                              help="temperatury i obroty z ostatnich 30 minut "
+                                   "albo 24 godzin"))
+    h.add_argument("--doba", "--day", dest="day", action="store_true",
+                   help="ostatnie 24 godziny, najwyższe wartości z każdej minuty")
     h.add_argument("--csv", action="store_true",
                    help="dane w formacie CSV (średniki, przecinek dziesiętny)")
     _polish(sub.add_parser("diagnostyka", aliases=["diagnostics"], **sub_kw,
@@ -362,16 +369,23 @@ def main(argv: list[str] | None = None) -> int:
                           f"{gamemode.session_detail(last, time.time())} "
                           "Wszystkie: nawiew gra --sesje")
         elif cmd in ("historia", "history"):
-            reply = client.request({"cmd": "history"})
+            # Without the field an older service still answers the half hour.
+            reply = client.request({"cmd": "history", "range": "day"} if args.day
+                                   else {"cmd": "history"})
             if not reply.get("ok"):
                 error = reply.get("error") or "Nieznany błąd"
-                raise DaemonError(OLD_SERVICE if "nieznane polecenie" in error else error)
+                if "nieznane polecenie" in error:
+                    error = OLD_SERVICE
+                elif "nieznane pola" in error:
+                    error = OLD_DAY_SERVICE
+                raise DaemonError(error)
             snap = reply["history"]
             if args.json:
                 print(json.dumps(snap, ensure_ascii=False, indent=2))
             elif args.csv:
+                stamp = "%Y-%m-%d %H:%M" if snap.get("peak") else "%H:%M:%S"
                 print(chart.to_csv(snap, time.time(),
-                                   lambda t: time.strftime("%H:%M:%S", time.localtime(t))),
+                                   lambda t: time.strftime(stamp, time.localtime(t))),
                       end="")
             else:
                 print(format_history(snap))

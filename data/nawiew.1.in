@@ -131,6 +131,14 @@ Usługa zapisuje ją przy zatrzymaniu i wczytuje przy starcie, więc restart us�
 albo aktualizacja paczki zostawia tylko przerwę w danych.
 .RS
 .TP
+.BR \-\-doba ", " \-\-day
+Ostatnie 24 godziny zamiast 30 minut.
+Każdy punkt to najwyższa wartość z jednej minuty, więc krótki skok temperatury nie ginie
+w średniej, a tabela nie ma kolumny ze średnimi.
+Jeden znak przebiegu obejmuje pół godziny.
+Historię z całej doby usługa zapisuje też co 15 minut, więc awaria albo odcięcie zasilania
+zabiera najwyżej ostatni kwadrans.
+.TP
 .B \-\-csv
 Dane w formacie CSV: średniki, przecinek dziesiętny i kolumny
 .I bezpiecznik
@@ -291,6 +299,9 @@ Tryb gry tylko dla gier i programów z listy, z wentylatorami na 100%.
 .TP
 .B nawiew historia \-\-csv > historia.csv
 Ostatnie pół godziny do pliku dla arkusza.
+.TP
+.B nawiew historia \-\-doba
+Najwyższe temperatury i obroty z całej doby, na przykład po wieczorze z grą.
 .TP
 .B nawiew \-\-json status
 Stan w formacie JSON, na przykład dla skryptu.

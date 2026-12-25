@@ -18,7 +18,7 @@ from . import __version__, hardware, protocol, sdnotify, state
 from .args import new_parser
 from .controller import Controller
 from .games import SCAN_SECONDS, GameWatch
-from .history import History
+from .history import DAY_KEEP_SECONDS, DAY_STEP_SECONDS, History
 from .power import PowerHold
 from .sessions import SessionLog
 
@@ -26,6 +26,8 @@ log = logging.getLogger("nawiewd")
 
 DEFAULT_STATE = "/var/lib/nawiew/state.json"
 HISTORY_FILE = "history.json"          # next to the settings, kept across restarts
+DAY_FILE = "history-day.json"          # the last day, also saved now and then
+DAY_SAVE_SECONDS = 15 * 60             # a crash or a power cut loses at most this much
 SESSIONS_FILE = "sessions.json"        # the last game mode sessions, kept for good
 ADMIN_GROUPS = ("sudo", "admin", "wheel", "nawiew")
 BACKEND_RETRY_TICKS = 10
@@ -72,7 +74,8 @@ class Daemon:
                  history: History | None = None, history_path: str | Path | None = None,
                  games: GameWatch | None = None, scan_every: float = SCAN_SECONDS,
                  power: PowerHold | None = None, sessions: SessionLog | None = None,
-                 slept: Callable[[], float] = slept_seconds):
+                 slept: Callable[[], float] = slept_seconds, day: History | None = None,
+                 day_path: str | Path | None = None):
         self.controller = controller
         self.slept = slept
         self._slept: float | None = None
@@ -83,6 +86,10 @@ class Daemon:
         self._next_scan = 0.0
         self.history = history if history is not None else History()
         self.history_path = Path(history_path) if history_path is not None else None
+        self.day = day if day is not None else History(DAY_STEP_SECONDS, DAY_KEEP_SECONDS,
+                                                       peak=True)
+        self.day_path = Path(day_path) if day_path is not None else None
+        self._day_saved = 0.0
         self.socket_path = Path(socket_path)
         self.authorize = authorize
         self.interval = interval
@@ -107,14 +114,18 @@ class Daemon:
         log.info("Listening on %s", self.socket_path)
 
     async def run(self) -> None:
-        if self.history_path is not None:
+        for history, path, what in ((self.history, self.history_path, "History"),
+                                    (self.day, self.day_path, "Day history")):
+            if path is None:
+                continue
             try:       # the fans matter more than the chart: never fail to start over it
-                restored = self.history.restore(self.history_path, time.time())
+                restored = history.restore(path, time.time())
             except Exception:
-                log.exception("Cannot restore history from %s", self.history_path)
+                log.exception("Cannot restore history from %s", path)
                 restored = 0
             if restored:
-                log.info("History restored: %d steps", restored)
+                log.info("%s restored: %d steps", what, restored)
+        self._day_saved = time.time()
         try:
             self.sessions.load()
         except Exception:
@@ -153,11 +164,15 @@ class Daemon:
         log.info("Stopped, fans returned to Auto")
         if self.sessions.finish(time.time()):
             await self._save_sessions()
-        if self.history_path is not None:
-            try:
-                await asyncio.to_thread(self.history.save, self.history_path)
-            except Exception as exc:
-                log.warning("Cannot save history to %s: %s", self.history_path, exc)
+        for history, path in ((self.history, self.history_path), (self.day, self.day_path)):
+            if path is not None:
+                await self._save_history(history, path)
+
+    async def _save_history(self, history: History, path: Path) -> None:
+        try:
+            await asyncio.to_thread(history.save, path)
+        except Exception as exc:
+            log.warning("Cannot save history to %s: %s", path, exc)
 
     async def _tick_loop(self) -> None:
         loop = asyncio.get_running_loop()
@@ -186,6 +201,10 @@ class Daemon:
                 continue
             now = time.time()
             self.history.add(status, now)
+            self.day.add(status, now)
+            if self.day_path is not None and not 0 <= now - self._day_saved < DAY_SAVE_SECONDS:
+                self._day_saved = now
+                await self._save_history(self.day, self.day_path)
             if self.sessions.observe(status, now):
                 await self._session_ended()
             self._broadcast(status)
@@ -317,8 +336,9 @@ class Daemon:
         if cmd == "subscribe":
             self._subscribers.add(writer)
         if cmd == "history":
+            history = self.day if req.get("range") == "day" else self.history
             return self._reply(req_id, ok=True, status=status,
-                               history=self.history.snapshot(time.time()))
+                               history=history.snapshot(time.time()))
         if cmd in ("sessions", "clear_sessions"):
             return self._reply(req_id, ok=True, status=status,
                                **self.sessions.snapshot(time.time()))
@@ -389,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     controller = Controller(backend, settings, Path(args.state))
     daemon = Daemon(controller, args.socket, authorize, args.interval, finder,
                     history_path=Path(args.state).with_name(HISTORY_FILE), games=GameWatch(),
+                    day_path=Path(args.state).with_name(DAY_FILE),
                     sessions=SessionLog(Path(args.state).with_name(SESSIONS_FILE)),
                     # The simulator must not change the real power profile.
                     power=PowerHold() if args.backend != "mock" else None)

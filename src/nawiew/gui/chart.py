@@ -1,7 +1,8 @@
 """Geometry and wording of the history charts. No GTK here, so it is testable.
 
-A chart spans a fixed number of slots (half an hour of 5 s steps). The newest value
-sits at the right edge; shorter histories start further right, gaps break the line.
+A chart spans a fixed number of slots: half an hour of 5 s steps, or a day of minutes.
+The newest value sits at the right edge; shorter histories start further right, gaps
+break the line.
 `box` is the plot area: (left, top, width, height) in pixels.
 """
 
@@ -137,10 +138,18 @@ def ago(seconds: float) -> str:
     seconds = int(round(seconds))
     if seconds <= 0:
         return "teraz"
+    if seconds >= 3600:
+        return f"{_hours(seconds)} temu"
     minutes, rest = divmod(seconds, 60)
     if not minutes:
         return f"{rest} s temu"
     return f"{minutes} min {rest} s temu" if rest else f"{minutes} min temu"
+
+
+def _hours(seconds: int) -> str:
+    """"2 h 5 min" or "2 h": past an hour the seconds no longer matter."""
+    hours, minutes = divmod(seconds // 60, 60)
+    return f"{hours} h {minutes} min" if minutes else f"{hours} h"
 
 
 def since(seconds: float) -> str:
@@ -154,10 +163,57 @@ def since(seconds: float) -> str:
 
 def duration(seconds: float) -> str:
     seconds = int(round(seconds))
+    if seconds >= 3600:
+        return _hours(seconds)
     minutes, rest = divmod(seconds, 60)
     if not minutes:
         return f"{rest} s"
     return f"{minutes} min {rest} s" if rest else f"{minutes} min"
+
+
+def span(slots: int, step: float) -> float:
+    return slots * step
+
+
+def window_name(slots: int, step: float) -> str:
+    """"Ostatnie 30 minut", "Ostatnie 24 godziny": the opening words of the summaries."""
+    seconds = round(span(slots, step))
+    if seconds >= 3600 and seconds % 3600 == 0:
+        n, words = seconds // 3600, ("godzina", "godziny", "godzin")
+    else:
+        n, words = round(seconds / 60), ("minuta", "minuty", "minut")
+    return f"{'Ostatnia' if n == 1 else 'Ostatnie'} {n} {plural(n, *words)}"
+
+
+def time_marks(slots: int, step: float) -> list[tuple[str, str, float]]:
+    """(long words, short words, seconds before now) for the time axis of a chart."""
+    total = span(slots, step)
+    if total > 3600:
+        unit, each = 3600, 6 if total >= 12 * 3600 else 1
+        word = "h"
+    else:
+        unit, each, word = 60, 10 if total >= 20 * 60 else 5, "min"
+    count = int(total // (unit * each))
+    marks = []
+    for k in range(count, -1, -1):
+        n = k * each
+        if k == 0:
+            marks.append(("teraz", "teraz", 0.0))
+        else:
+            marks.append((f"{n} {word} temu", f"{n} {word}", float(n * unit)))
+    return marks
+
+
+def jump(slots: int, step: float) -> int:
+    """Steps that Shift with an arrow moves: a minute in half an hour, an hour in a day."""
+    return max(1, round((3600 if span(slots, step) > 3600 else 60) / step))
+
+
+def spark_group(slots: int, step: float) -> tuple[int, str]:
+    """(steps per character, what one character covers) for the text charts."""
+    if span(slots, step) > 3600:
+        return max(1, round(1800 / step)), "pół godziny"
+    return max(1, round(60 / step)), "minuty"
 
 
 def episodes(flags: Sequence[bool | None]) -> list[tuple[int, int]]:
@@ -229,6 +285,9 @@ def thousands(value: float) -> str:
 
 CSV_HEADER = ("czas;temperatura CPU (°C);temperatura GPU (°C);"
               "obroty CPU (obr./min);obroty GPU (obr./min);bezpiecznik;tryb gry")
+CSV_HEADER_PEAK = ("czas;najwyższa temperatura CPU (°C);najwyższa temperatura GPU (°C);"
+                   "najwyższe obroty CPU (obr./min);najwyższe obroty GPU (obr./min);"
+                   "bezpiecznik;tryb gry")
 
 
 def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
@@ -244,7 +303,7 @@ def to_csv(snapshot: dict, now: float, fmt_time: Callable[[float], str]) -> str:
     flags = snapshot.get("failsafe") or []      # absent from a 1.0.3 service
     games = snapshot.get("game") or []          # absent from a 1.0.6 service
     n = len(snapshot["cpu_temp"])
-    rows = [CSV_HEADER]
+    rows = [CSV_HEADER_PEAK if snapshot.get("peak") else CSV_HEADER]
     for i in range(n):
         t = now - (n - 1 - i) * snapshot["step"]
         marks = [seq[i] if i < len(seq) else None for seq in (flags, games)]

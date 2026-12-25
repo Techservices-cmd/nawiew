@@ -106,7 +106,8 @@ class CompletionBehaviourTest(unittest.TestCase):
         self.assertEqual(self.complete("nawiew", "coolboost", "on", ""), [])
         self.assertIn("50", self.complete("nawiew", "custom", "60", ""))
         self.assertEqual(self.complete("nawiew", "custom", "60", "70", ""), [])
-        self.assertEqual(self.complete("nawiew", "historia", "--"), ["--csv", "--help"])
+        self.assertEqual(self.complete("nawiew", "historia", "--"),
+                         ["--doba", "--csv", "--day", "--help"])
 
     def test_values_after_an_option(self):
         self.assertEqual(self.complete("nawiew", "ustawienia", "--silnik", "so"), ["software"])

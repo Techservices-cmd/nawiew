@@ -19,7 +19,7 @@ nawiew\-gui \- okno do sterowania wentylatorami laptopa Acer Nitro 5 AN515\-45
 .B nawiew\-gui
 to okno aplikacji Nawiew, zwykle otwierane z menu aplikacji.
 Pokazuje temperatury i obroty CPU i GPU, przełącza tryby Auto, Max i Custom,
-włącza CoolBoost i otwiera historię z ostatnich 30 minut z listą ostatnich sesji
+włącza CoolBoost i otwiera historię z ostatnich 30 minut albo 24 godzin z listą ostatnich sesji
 trybu gry (Ctrl+H).
 Ustawienia (Ctrl+,) zmieniają próg bezpiecznika, silnik CoolBoost, tryb gry
 (co go włącza, co robi z wentylatorami, profil zasilania Wydajność i lista

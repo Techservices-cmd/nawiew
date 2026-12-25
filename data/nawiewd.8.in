@@ -26,7 +26,7 @@ nawiewd \- usługa sterująca wentylatorami laptopa Acer Nitro 5 AN515\-45
 .B nawiewd
 co sekundę czyta temperatury CPU i GPU, ustawia wentylatory według wybranego trybu,
 pilnuje bezpiecznika, sprawdza, czy wentylatory się kręcą, i zbiera historię
-z ostatnich 30 minut.
+z ostatnich 30 minut i z całej doby.
 Ustawienia zapisuje w pliku stanu i przywraca po restarcie.
 .PP
 Co 5 sekund przegląda też listę procesów zwykłych użytkowników w
@@ -108,6 +108,10 @@ Historia z ostatnich 30 minut, zapisana przy zatrzymaniu usługi.
 Usługa wczytuje ją przy starcie i usuwa plik.
 Leży w tym samym katalogu co plik podany w
 .BR \-\-state .
+.TP
+.I /var/lib/nawiew/history\-day.json
+Historia z ostatnich 24 godzin, najwyższe wartości z każdej minuty.
+Usługa zapisuje ją co 15 minut i przy zatrzymaniu, a przy starcie wczytuje i usuwa plik.
 .TP
 .I /var/lib/nawiew/sessions.json
 10 ostatnich sesji trybu gry: nazwa programu, początek, czas gry, najwyższe temperatury
