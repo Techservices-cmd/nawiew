@@ -72,6 +72,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.8" date="2026-12-25">
+      <description>
+        <p>Historia z całej doby, osobne chłodzenie dla wybranych gier i sesje bez czasu uśpienia.</p>
+        <ul>
+          <li>Historia z ostatnich 24 godzin z najwyższymi wartościami z każdej minuty: przełącznik w oknie historii i polecenie „nawiew historia --doba”</li>
+          <li>Osobne chłodzenie w trybie gry dla wybranych gier i programów: CoolBoost, Max albo Auto, w ustawieniach i w poleceniu „nawiew gra --dla”</li>
+          <li>Uśpienie laptopa w trakcie gry kończy sesję zamiast ją wydłużać</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.7" date="2026-12-25">
       <description>
         <p>Tryb gry w historii, lista ostatnich sesji gier i ostrzeżenie, gdy wentylator stoi.</p>
