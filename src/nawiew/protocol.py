@@ -54,6 +54,21 @@ def check_apps(apps, error=ValueError) -> list[str]:
     return state.clean_apps(clean)
 
 
+def check_app_cooling(value, error=ValueError) -> dict[str, str]:
+    """The per-game cooling as sent, or `error` saying what is wrong with it."""
+    if not isinstance(value, dict):
+        raise error("game_app_cooling: oczekiwano par nazwa programu i chłodzenie")
+    if len(value) > state.MAX_GAME_APPS:
+        raise error(f"game_app_cooling: najwyżej {state.MAX_GAME_APPS} gier i programów")
+    for name, kind in value.items():
+        if state.clean_app(name) is None:
+            raise error(f"game_app_cooling: nazwa programu to 1-{state.MAX_APP_NAME} znaków, "
+                        "bez ukośników")
+        if kind not in state.GAME_APP_COOLING:
+            raise error("game_app_cooling: chłodzenie coolboost, max albo auto")
+    return state.clean_app_cooling(value)
+
+
 def _only(req: dict, allowed: set[str]) -> None:
     extra = set(req) - allowed - {"cmd", "id"}
     if extra:
@@ -93,7 +108,7 @@ def validate_request(req: dict) -> dict:
 
     # set_settings
     _only(req, {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling", "game_apps",
-                "game_power"})
+                "game_power", "game_app_cooling"})
     out: dict = {"cmd": cmd}
     if "failsafe_temp" in req:
         out["failsafe_temp"] = _int_in(req["failsafe_temp"], state.FAILSAFE_MIN,
@@ -116,6 +131,8 @@ def validate_request(req: dict) -> dict:
         if not isinstance(req["game_power"], bool):
             raise ProtocolError("game_power: oczekiwano true albo false")
         out["game_power"] = req["game_power"]
+    if "game_app_cooling" in req:
+        out["game_app_cooling"] = check_app_cooling(req["game_app_cooling"], ProtocolError)
     if len(out) == 1:
         raise ProtocolError("brak ustawień do zmiany")
     return out

@@ -22,8 +22,8 @@ Pokazuje temperatury i obroty CPU i GPU, przełącza tryby Auto, Max i Custom,
 włącza CoolBoost i otwiera historię z ostatnich 30 minut albo 24 godzin z listą ostatnich sesji
 trybu gry (Ctrl+H).
 Ustawienia (Ctrl+,) zmieniają próg bezpiecznika, silnik CoolBoost, tryb gry
-(co go włącza, co robi z wentylatorami, profil zasilania Wydajność i lista
-wymagających programów) oraz działanie w tle.
+(co go włącza, co robi z wentylatorami, chłodzenie dla wybranych gier, profil
+zasilania Wydajność i lista wymagających programów) oraz działanie w tle.
 Gdy trwa tryb gry, pod przełącznikiem trybów jest zdanie z nazwą gry i tym,
 co tryb gry zmienił.
 Listę skrótów pokazuje Ctrl+?.

@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import __version__, diagnostics, protocol  # noqa: E402
+from .. import __version__, diagnostics, protocol, state  # noqa: E402
 from ..args import new_parser  # noqa: E402
 from ..controller import FAILSAFE_HYSTERESIS  # noqa: E402
 from . import autostart, gamemode, launch  # noqa: E402
@@ -303,6 +303,9 @@ class NawiewApp(Adw.Application):
         cooling.connect("notify::selected", lambda row, _p: send(
             {"cmd": "set_settings", "game_cooling": kinds[row.get_selected()]}))
         group.add(cooling)
+        if gamemode.app_cooling_supported(st):
+            group.add(self._app_cooling_row(dialog, st, lambda: kinds[cooling.get_selected()],
+                                            cooling))
 
         if "game_power" in st:
             power = Adw.SwitchRow(
@@ -362,6 +365,115 @@ class NawiewApp(Adw.Application):
         show(apps)
         group.add(apps_row)
         return group
+
+    def _app_cooling_row(self, dialog: Adw.PreferencesDialog, st: dict, general,
+                         general_row: Adw.ComboRow) -> Adw.ExpanderRow:
+        """Cooling for chosen games: a choice per game, an entry and a few hints."""
+        expander = Adw.ExpanderRow(title=gamemode.APP_COOLING_TITLE)
+        entry = Adw.EntryRow(title="Dodaj grę, na przykład Cyberpunk2077",
+                             show_apply_button=True)
+        expander.add_row(entry)
+        kinds = [value for value, _label in gamemode.APP_COOLING_CHOICES]
+        labels = [label for _value, label in gamemode.APP_COOLING_CHOICES]
+        rows: dict[str, Adw.ComboRow] = {}
+        hints: list[Adw.ActionRow] = []
+        chosen = dict(st["game_app_cooling"])
+        recent: list[dict] = []
+        quiet = False                 # set while the rows follow the service
+
+        def subtitle() -> None:
+            expander.set_subtitle(GLib.markup_escape_text(
+                gamemode.app_cooling_subtitle(chosen, general())))
+
+        def show(new: dict[str, str]) -> None:
+            nonlocal chosen, quiet
+            chosen = dict(new)
+            subtitle()
+            if list(rows) == list(chosen):
+                # Same games: keep the rows, so the focus stays where it was.
+                quiet = True
+                for name, combo in rows.items():
+                    combo.set_selected(kinds.index(chosen[name]))
+                quiet = False
+            else:
+                for combo in rows.values():
+                    expander.remove(combo)
+                rows.clear()
+                for name, kind in chosen.items():
+                    combo = Adw.ComboRow(title=name, use_markup=False, use_subtitle=True,
+                                         model=Gtk.StringList.new(labels),
+                                         selected=kinds.index(kind))
+                    combo.connect("notify::selected", lambda row, _p, n=name: quiet or change(
+                        state.with_app_cooling(chosen, n, kinds[row.get_selected()])))
+                    remove = Gtk.Button(icon_name="user-trash-symbolic",
+                                        valign=Gtk.Align.CENTER, css_classes=["flat"],
+                                        tooltip_text="Usuń osobne chłodzenie")
+                    remove.update_property([Gtk.AccessibleProperty.LABEL],
+                                           [f"Usuń osobne chłodzenie dla {name}"])
+                    remove.connect("clicked", lambda _b, n=name: change(
+                        state.with_app_cooling(chosen, n, None)))
+                    combo.add_suffix(remove)
+                    expander.add_row(combo)
+                    rows[name] = combo
+            show_hints()
+
+        def show_hints() -> None:
+            for hint in hints:
+                expander.remove(hint)
+            hints.clear()
+            for name, why in gamemode.app_cooling_hints(st, recent, chosen, time.time()):
+                hint = Adw.ActionRow(title=name, subtitle=why, use_markup=False)
+                add = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.CENTER,
+                                 css_classes=["flat"], tooltip_text="Ustaw osobne chłodzenie")
+                add.update_property([Gtk.AccessibleProperty.LABEL],
+                                    [f"Ustaw osobne chłodzenie dla {name}"])
+                add.connect("clicked", lambda _b, n=name: add_game(n))
+                hint.add_suffix(add)
+                hint.set_activatable_widget(add)
+                expander.add_row(hint)
+                hints.append(hint)
+
+        def change(new: dict[str, str]) -> None:
+            nonlocal chosen
+            # The next click builds on this one, even before the service answers.
+            before, chosen = chosen, dict(new)
+
+            def done(reply: dict) -> None:
+                if reply.get("ok"):
+                    show(reply["status"].get("game_app_cooling", new))
+                else:
+                    show(before)
+                    dialog.add_toast(Adw.Toast(title=GLib.markup_escape_text(
+                        reply.get("error", "Nie udało się zapisać chłodzenia dla gier.")),
+                        timeout=6))
+            self.conn.request({"cmd": "set_settings", "game_app_cooling": new}, done)
+
+        def add_game(text: str) -> bool:
+            new, error = gamemode.add_app_cooling(chosen, text, general())
+            if error:
+                dialog.add_toast(Adw.Toast(title=GLib.markup_escape_text(error), timeout=6))
+                return False
+            change(new)
+            return True
+
+        def on_apply(_entry) -> None:
+            if add_game(entry.get_text()):
+                entry.remove_css_class("error")
+                entry.set_text("")
+            else:
+                entry.add_css_class("error")
+
+        def got_sessions(reply: dict) -> None:
+            if reply.get("ok"):
+                recent[:] = reply.get("sessions") or []
+                show_hints()
+
+        entry.connect("apply", on_apply)
+        entry.connect("changed", lambda e: e.remove_css_class("error"))
+        general_row.connect("notify::selected", lambda *_: subtitle())
+        show(chosen)
+        self.conn.request({"cmd": "sessions"}, got_sessions)
+        return expander
 
     def _on_background_toggled(self, row, _pspec) -> None:
         on = row.get_active()

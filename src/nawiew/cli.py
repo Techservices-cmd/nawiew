@@ -16,7 +16,9 @@ ENGINE_LABELS = {"hardware": "sprzętowy", "software": "programowy"}
 DETECT_LABELS = {"all": "gry, programy z Twojej listy i każde duże obciążenie",
                  "games": "gry i programy z Twojej listy", "off": "wyłączony"}
 REASON_LABELS = {"game": "gra", "app": "z Twojej listy", "load": "duże obciążenie"}
-COOLING_LABELS = {"coolboost": "CoolBoost", "max": "Max"}
+COOLING_LABELS = {"coolboost": "CoolBoost", "max": "Max", "auto": "Auto"}
+# What `--dla` takes: "default" drops the game's own setting.
+APP_COOLING_CHOICES = (*state.GAME_APP_COOLING, "default")
 POWER_LABELS = {
     "held": "profil Wydajność na czas trybu gry",
     "already": "profil Wydajność, włączony już wcześniej",
@@ -26,6 +28,9 @@ POWER_LABELS = {
 }
 OLD_GAME_SERVICE = ("Usługa nie zna jeszcze trybu gry, bo działa jej starsza wersja. "
                     "Uruchom ją ponownie: sudo systemctl restart nawiew")
+OLD_APP_COOLING_SERVICE = ("Usługa nie zna jeszcze chłodzenia dla wybranych gier, bo działa "
+                           "jej starsza wersja. Uruchom ją ponownie: "
+                           "sudo systemctl restart nawiew")
 
 
 def _num(value, unit: str, digits: int = 0) -> str:
@@ -83,12 +88,15 @@ def format_game(st: dict) -> str:
         else:
             elapsed = (st.get("time") or time.time()) - (game.get("since") or time.time())
             lines.append(f"Teraz:        {what}, {chart.since(max(elapsed, 0))}")
+        own = " (ustawienie dla tej gry)" if game.get("own_cooling") else ""
         if game.get("effect"):
-            lines.append(f"Wentylatory:  {COOLING_LABELS[game['effect']]} na czas trybu gry")
+            lines.append(f"Wentylatory:  {COOLING_LABELS[game['effect']]} na czas trybu gry{own}")
         elif st["mode"] != "auto":
             lines.append(f"Wentylatory:  bez zmian, bo wybrany jest tryb "
                          f"{MODE_LABELS.get(st['mode'], st['mode'])}. "
                          "Tryb gry zmienia obroty tylko w trybie Auto.")
+        elif game.get("own_cooling") == "auto":
+            lines.append(f"Wentylatory:  bez zmian, jak w trybie Auto{own}")
         else:
             lines.append("Wentylatory:  CoolBoost, włączony na stałe")
     else:
@@ -100,6 +108,11 @@ def format_game(st: dict) -> str:
     elif "game_power" in st:
         lines.append("Zasilanie:    " + ("profil Wydajność na czas trybu gry" if st["game_power"]
                                          else "bez zmian (wyłączone)"))
+    if "game_app_cooling" in st:
+        chosen = st["game_app_cooling"]
+        lines.append("Wybrane gry:  " + (
+            ", ".join(f"{name} {COOLING_LABELS[kind]}" for name, kind in chosen.items())
+            if chosen else "jak wszystkie, osobno: nawiew gra --dla NAZWA max"))
     apps = st.get("game_apps") or []
     lines.append("Twoja lista:  " + (", ".join(apps) if apps else
                                      "pusta, dodaj program: nawiew gra --dodaj NAZWA"))
@@ -141,14 +154,29 @@ def _game_settings(args, client: Client, parser) -> dict:
         req["game_cooling"] = args.cooling
     if args.power is not None:
         req["game_power"] = args.power == "on"
-    if args.add or args.remove:
-        for name in args.add or ():
+    for name, kind in args.app_cooling or ():
+        if kind not in APP_COOLING_CHOICES:
+            parser.error(f"--dla {name} {kind}: chłodzenie to {', '.join(APP_COOLING_CHOICES)}")
+    st = None
+    if args.add or args.remove or args.app_cooling:
+        for name in [*(args.add or ()), *(n for n, _k in args.app_cooling or ())]:
             if state.clean_app(name) is None:
                 parser.error(f"„{name}”: nazwa programu to 1-{state.MAX_APP_NAME} znaków, "
                              "bez ukośników")
         st = client.call({"cmd": "status"})
         if "game_apps" not in st:
             raise DaemonError(OLD_GAME_SERVICE)
+    if args.app_cooling:
+        if "game_app_cooling" not in st:
+            raise DaemonError(OLD_APP_COOLING_SERVICE)
+        chosen = dict(st["game_app_cooling"])
+        for name, kind in args.app_cooling:
+            if kind == "default" and state.own_cooling(
+                    state.Settings(game_app_cooling=chosen), name) is None:
+                print(f"nawiew: „{name.strip()}” nie ma osobnego chłodzenia", file=sys.stderr)
+            chosen = state.with_app_cooling(chosen, name, None if kind == "default" else kind)
+        req["game_app_cooling"] = chosen
+    if args.add or args.remove:
         apps = list(st["game_apps"])
         for name in args.add or ():
             if games.match_key(name) not in {games.match_key(a) for a in apps}:
@@ -277,6 +305,11 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--chlodzenie", "--cooling", dest="cooling", choices=state.GAME_COOLING,
                    help="co tryb gry robi z wentylatorami w trybie Auto: "
                         "coolboost (domyślnie) albo max")
+    g.add_argument("--dla", "--for", dest="app_cooling", action="append", nargs=2,
+                   metavar=("NAZWA", "CHŁODZENIE"),
+                   help="chłodzenie dla jednej gry albo programu, pod nazwą z trybu gry: "
+                        "coolboost, max, auto (bez mocniejszego chłodzenia) albo default "
+                        "(jak dla wszystkich); można powtórzyć")
     g.add_argument("--profil", "--power", dest="power", choices=("on", "off"),
                    help="on (domyślnie): profil zasilania Wydajność na czas trybu gry, "
                         "off: profil bez zmian")
@@ -336,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         elif cmd in ("gra", "game") and (args.sessions or args.clear_sessions):
             if args.sessions and args.clear_sessions or any(
                     v is not None for v in (args.detect, args.cooling, args.power, args.add,
-                                            args.remove)):
+                                            args.remove, args.app_cooling)):
                 parser.error("--sesje i --wyczysc-sesje nie łączą się z innymi opcjami")
             reply = _sessions_reply(client, "clear_sessions" if args.clear_sessions
                                     else "sessions")

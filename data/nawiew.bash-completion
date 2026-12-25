@@ -69,8 +69,14 @@ _nawiew() {
                     --wykrywanie|--detect) words="all games off" ;;
                     --chlodzenie|--cooling) words="coolboost max" ;;
                     --profil|--power) words="on off" ;;
-                    --dodaj|--add|--usun|--remove) words="" ;;
-                    *) words="--wykrywanie --chlodzenie --profil --dodaj --usun --sesje --wyczysc-sesje --detect --cooling --power --add --remove --sessions --clear-sessions --help" ;;
+                    --dodaj|--add|--usun|--remove|--dla|--for) words="" ;;
+                    *)
+                        # "--dla NAZWA CHŁODZENIE": the cooling comes two words after it.
+                        case "${COMP_WORDS[COMP_CWORD-2]:-}" in
+                            --dla|--for) words="coolboost max auto default" ;;
+                            *) words="--wykrywanie --chlodzenie --dla --profil --dodaj --usun --sesje --wyczysc-sesje --detect --cooling --for --power --add --remove --sessions --clear-sessions --help" ;;
+                        esac
+                        ;;
                 esac
                 ;;
             historia|history)

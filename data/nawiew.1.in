@@ -89,6 +89,18 @@ Co tryb gry robi z wentylatorami w trybie Auto.
 .B max
 ustawia oba wentylatory na 100%.
 .TP
+.BR \-\-dla ", " \-\-for " \fInazwa\fP \fBcoolboost\fP|\fBmax\fP|\fBauto\fP|\fBdefault\fP"
+Osobne chłodzenie dla jednej gry albo programu, w miejsce ustawienia z
+.BR \-\-chlodzenie .
+Nazwa to ta, którą pokazuje tryb gry (wielkość liter i końcówka .exe nie mają
+znaczenia).
+.B auto
+zostawia wentylatory w trybie Auto, czyli tryb gry nie chłodzi mocniej, ale
+dalej przełącza profil zasilania.
+.B default
+usuwa osobne ustawienie, więc gra wraca do ogólnego.
+Opcję można powtórzyć; lista mieści najwyżej 32 gry i programy.
+.TP
 .BR \-\-profil ", " \-\-power " \fBon\fP|\fBoff\fP"
 .B on
 (domyślnie): na czas trybu gry profil zasilania Wydajność, w każdym trybie
@@ -296,6 +308,10 @@ Blender włącza tryb gry, tak jak gra.
 .TP
 .B nawiew gra \-\-wykrywanie games \-\-chlodzenie max
 Tryb gry tylko dla gier i programów z listy, z wentylatorami na 100%.
+.TP
+.B nawiew gra \-\-dla Cyberpunk2077 max \-\-dla \(dqStardew Valley\(dq auto
+Przy Cyberpunku wentylatory na 100%, przy Stardew Valley bez mocniejszego
+chłodzenia, a pozostałe gry jak dotąd.
 .TP
 .B nawiew historia \-\-csv > historia.csv
 Ostatnie pół godziny do pliku dla arkusza.

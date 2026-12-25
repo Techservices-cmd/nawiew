@@ -17,6 +17,13 @@ COOLING_CHOICES = (
     ("coolboost", "CoolBoost"),
     ("max", "Max, oba wentylatory na 100%"),
 )
+APP_COOLING_CHOICES = (
+    *COOLING_CHOICES,
+    ("auto", "Auto, bez mocniejszego chłodzenia"),
+)
+APP_COOLING_SHORT = {"coolboost": "CoolBoost", "max": "Max", "auto": "Auto"}
+APP_COOLING_TITLE = "Chłodzenie dla wybranych gier"
+MAX_HINTS = 3
 GROUP_TEXT = ("Gdy działa gra albo wymagający program, Nawiew chłodzi mocniej, żeby procesor "
               "i karta graficzna nie zwalniały od temperatury. Gry Steam, Wine i Protona "
               "rozpoznaje sam. Duże obciążenie to średnio ponad 60% procesora przez 30 sekund, "
@@ -47,13 +54,16 @@ def summary(status: dict) -> str | None:
                 "bo laptop jeszcze stygnie.")
 
     parts = []
-    effect = game.get("effect")
+    effect, own = game.get("effect"), game.get("own_cooling")
+    note = " (ustawienie dla tej gry)" if own else ""
     if effect == "coolboost":
-        parts.append("wentylatory z CoolBoost")
+        parts.append(f"wentylatory z CoolBoost{note}")
     elif effect == "max":
-        parts.append("wentylatory na 100%")
+        parts.append(f"wentylatory na 100%{note}")
     elif status.get("mode") != "auto":
         parts.append(f"obroty bez zmian w trybie {MODE_NAMES.get(status.get('mode'), '')}")
+    elif own == "auto":
+        parts.append(f"obroty jak w trybie Auto{note}")
     else:
         parts.append("CoolBoost i tak włączony")
     if game.get("power") == "held":
@@ -91,6 +101,58 @@ def add_app(apps: list[str], text: str) -> tuple[list[str], str | None]:
 
 def remove_app(apps: list[str], name: str) -> list[str]:
     return [a for a in apps if match_key(a) != match_key(name)]
+
+
+# ----- cooling for chosen games -------------------------------------------------
+
+def app_cooling_supported(status: dict | None) -> bool:
+    return bool(supported(status) and "game_app_cooling" in status)
+
+
+def app_cooling_subtitle(chosen: dict[str, str], general: str) -> str:
+    if not chosen:
+        return f"Pusta, więc każda gra dostaje {APP_COOLING_SHORT[general]}."
+    return ", ".join(f"{name}: {APP_COOLING_SHORT[kind]}" for name, kind in chosen.items())
+
+
+def new_app_cooling(general: str) -> str:
+    """The first choice for a game just added: the other of CoolBoost and Max."""
+    return "max" if general == "coolboost" else "coolboost"
+
+
+def add_app_cooling(chosen: dict[str, str], text: str,
+                    general: str) -> tuple[dict[str, str], str | None]:
+    """`chosen` with the game in `text` added, or the same and what is wrong with `text`."""
+    name = state.clean_app(text)
+    if name is None:
+        return chosen, (f"Nazwa gry to 1-{state.MAX_APP_NAME} znaków, bez ukośników, "
+                        "na przykład Cyberpunk2077.")
+    if match_key(name) in {match_key(app) for app in chosen}:
+        return chosen, f"„{name}” już ma osobne chłodzenie."
+    if len(chosen) >= state.MAX_GAME_APPS:
+        return chosen, f"Lista może mieć najwyżej {state.MAX_GAME_APPS} gry i programy."
+    return state.with_app_cooling(chosen, name, new_app_cooling(general)), None
+
+
+def app_cooling_hints(status: dict, sessions: list[dict], chosen: dict[str, str], now: float,
+                      localtime=time.localtime) -> list[tuple[str, str]]:
+    """(name, why) for games worth offering: the one running now and the last played,
+    without heavy load and without those that already have their own cooling."""
+    found: list[tuple[str, str]] = []
+    seen = {match_key(app) for app in chosen}
+    game = status.get("game") or {}
+    candidates = []
+    if game.get("active") and game.get("reason") != "load" and game.get("name"):
+        candidates.append((game["name"], "Działa teraz"))
+    for record in sessions:
+        if record.get("reason") != "load" and record.get("name"):
+            when = session_when(record["start"], now, localtime)
+            candidates.append((record["name"], f"Ostatnia sesja: {when[0].lower()}{when[1:]}"))
+    for name, why in candidates:
+        if match_key(name) not in seen and len(found) < MAX_HINTS:
+            seen.add(match_key(name))
+            found.append((name, why))
+    return found
 
 
 # ----- game mode sessions ----------------------------------------------------

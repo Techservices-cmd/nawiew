@@ -116,6 +116,13 @@ class CompletionBehaviourTest(unittest.TestCase):
         self.assertEqual(failsafe[0], "80")
         self.assertEqual(failsafe[-1], "95")
 
+    def test_cooling_for_one_game(self):
+        self.assertEqual(self.complete("nawiew", "gra", "--dla", ""), [])
+        self.assertEqual(self.complete("nawiew", "gra", "--dla", "Celeste", ""),
+                         ["coolboost", "max", "auto", "default"])
+        self.assertEqual(self.complete("nawiew", "game", "--for", "Celeste", "a"), ["auto"])
+        self.assertIn("--dla", self.complete("nawiew", "gra", "--dla", "Celeste", "max", "--"))
+
     def test_script_parses(self):
         subprocess.run(["bash", "-n", str(COMPLETION)], check=True)
 

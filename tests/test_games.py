@@ -344,7 +344,7 @@ class ControllerGameTests(unittest.TestCase):
         c.set_game(None)
         st = c.tick()
         self.assertFalse(self.mock.coolboost)
-        self.assertEqual(st["game"], {**games.idle_info(), "effect": None})
+        self.assertEqual(st["game"], {**games.idle_info(), "effect": None, "own_cooling": None})
 
     def test_software_coolboost_without_the_firmware_one(self):
         self.mock.hw_coolboost = False
@@ -371,7 +371,7 @@ class ControllerGameTests(unittest.TestCase):
     def test_detection_off_or_coolboost_already_on(self):
         c = self.ctl(game_detect="off")
         c.set_game(self.playing())
-        self.assertEqual(c.tick()["game"], {**games.idle_info(), "effect": None})
+        self.assertEqual(c.tick()["game"], {**games.idle_info(), "effect": None, "own_cooling": None})
         self.assertFalse(self.mock.coolboost)
         c = self.ctl(coolboost=True)
         c.set_game(self.playing())

@@ -168,8 +168,7 @@ def _stem(name: str) -> str:
 
 def match_key(name: str) -> str:
     """How a name from the user's list is compared: case and ".exe" do not matter."""
-    name = name.strip().casefold()
-    return name[:-4] if name.endswith(".exe") else name
+    return state.app_key(name)
 
 
 def keys(p: Proc) -> set[str]:

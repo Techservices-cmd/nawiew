@@ -15,6 +15,8 @@ FAILSAFE_MIN = 80
 FAILSAFE_MAX = 95
 GAME_DETECT = ("all", "games", "off")     # what starts game mode
 GAME_COOLING = ("coolboost", "max")       # what game mode does to the fans in Auto
+# The same for one game or program; "auto" leaves the fans as Auto has them.
+GAME_APP_COOLING = ("coolboost", "max", "auto")
 MAX_GAME_APPS = 32
 MAX_APP_NAME = 64
 
@@ -31,6 +33,8 @@ class Settings:
     game_cooling: str = "coolboost"
     game_apps: list[str] = field(default_factory=list)
     game_power: bool = True              # hold the performance power profile while playing
+    # Cooling for chosen games and programs, by the name game mode shows.
+    game_app_cooling: dict[str, str] = field(default_factory=dict)
 
 
 def _clamp_int(value, low: int, high: int, default: int) -> int:
@@ -50,6 +54,12 @@ def clean_app(name) -> str | None:
     return name
 
 
+def app_key(name: str) -> str:
+    """How program names are compared: case and ".exe" do not matter."""
+    name = name.strip().casefold()
+    return name[:-4] if name.endswith(".exe") else name
+
+
 def clean_apps(raw) -> list[str]:
     """The usable names from a list, without repeats (case ignored), at most MAX_GAME_APPS."""
     if not isinstance(raw, list):
@@ -60,6 +70,39 @@ def clean_apps(raw) -> list[str]:
         if name is not None:
             found.setdefault(name.casefold(), name)
     return list(found.values())[:MAX_GAME_APPS]
+
+
+def clean_app_cooling(raw) -> dict[str, str]:
+    """The usable entries of the per-game cooling, without repeats, at most MAX_GAME_APPS."""
+    if not isinstance(raw, dict):
+        return {}
+    found: dict[str, tuple[str, str]] = {}
+    for item, kind in raw.items():
+        name = clean_app(item)
+        if name is not None and kind in GAME_APP_COOLING:
+            found.setdefault(app_key(name), (name, kind))
+    return dict(list(found.values())[:MAX_GAME_APPS])
+
+
+def with_app_cooling(chosen: dict[str, str], name: str, kind: str | None) -> dict[str, str]:
+    """`chosen` with this game's cooling set in its place (at the end when new), or dropped
+    when `kind` is None."""
+    key, name = app_key(name), name.strip()
+    if kind is None:
+        return {app: k for app, k in chosen.items() if app_key(app) != key}
+    if any(app_key(app) == key for app in chosen):
+        return {(name if app_key(app) == key else app): (kind if app_key(app) == key else k)
+                for app, k in chosen.items()}
+    return {**chosen, name: kind}
+
+
+def own_cooling(settings: Settings, name: str | None) -> str | None:
+    """The cooling set for this game or program alone, or None when the general one applies."""
+    if not name:
+        return None
+    key = app_key(name)
+    return next((kind for app, kind in settings.game_app_cooling.items()
+                 if app_key(app) == key), None)
 
 
 def sanitize(raw: dict) -> Settings:
@@ -81,6 +124,7 @@ def sanitize(raw: dict) -> Settings:
         game_apps=clean_apps(raw.get("game_apps")),
         game_power=(raw.get("game_power") if isinstance(raw.get("game_power"), bool)
                     else d.game_power),
+        game_app_cooling=clean_app_cooling(raw.get("game_app_cooling")),
     )
 
 

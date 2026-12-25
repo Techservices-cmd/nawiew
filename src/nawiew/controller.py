@@ -92,7 +92,7 @@ class Controller:
 
     def update_settings(self, **changes) -> None:
         allowed = {"failsafe_temp", "coolboost_engine", "game_detect", "game_cooling",
-                   "game_apps", "game_power"}
+                   "game_apps", "game_power", "game_app_cooling"}
         unknown = set(changes) - allowed
         if unknown:
             raise ValueError(f"nieznane ustawienie: {', '.join(sorted(unknown))}")
@@ -112,6 +112,8 @@ class Controller:
             changes["game_apps"] = protocol.check_apps(changes["game_apps"])
         if "game_power" in changes and not isinstance(changes["game_power"], bool):
             raise ValueError("profil Wydajność w trybie gry: true albo false")
+        if "game_app_cooling" in changes:
+            changes["game_app_cooling"] = protocol.check_app_cooling(changes["game_app_cooling"])
         self._update(**changes)
 
     def _update(self, **changes) -> None:
@@ -129,13 +131,15 @@ class Controller:
         """What game mode does to the fans right now: "coolboost", "max" or None.
 
         Only in Auto: Max already cools fully, and Custom is a speed the user fixed.
+        A game or program with its own cooling gets that instead of the general one.
         """
         s = self.settings
         if not self._game.get("active") or s.game_detect == "off" or s.mode != "auto":
             return None
-        if s.game_cooling == "coolboost" and s.coolboost:
-            return None                   # CoolBoost is on anyway
-        return s.game_cooling
+        kind = state.own_cooling(s, self._game.get("name")) or s.game_cooling
+        if kind == "auto" or (kind == "coolboost" and s.coolboost):
+            return None                   # left to Auto, or CoolBoost is on anyway
+        return kind
 
     def _engine(self) -> str | None:
         """Which CoolBoost engine runs right now, or None."""
@@ -316,6 +320,7 @@ class Controller:
                     "target": (self._targets[name][1] if name in self._targets else None),
                 }
 
+            game = self._game if s.game_detect != "off" else games.idle_info()
             return {
                 "backend": b.name if b else None,
                 "backend_label": b.label if b else None,
@@ -332,8 +337,9 @@ class Controller:
                 "game_cooling": s.game_cooling,
                 "game_apps": list(s.game_apps),
                 "game_power": s.game_power,
-                "game": {**(self._game if s.game_detect != "off" else games.idle_info()),
-                         "effect": self._game_effect()},
+                "game_app_cooling": dict(s.game_app_cooling),
+                "game": {**game, "effect": self._game_effect(),
+                         "own_cooling": state.own_cooling(s, game.get("name"))},
                 "cpu": fan("cpu"),
                 "gpu": fan("gpu"),
                 "sys_temp": r.sys_temp,
