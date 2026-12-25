@@ -30,8 +30,15 @@ SESSIONS_FILE = "sessions.json"        # the last game mode sessions, kept for g
 ADMIN_GROUPS = ("sudo", "admin", "wheel", "nawiew")
 BACKEND_RETRY_TICKS = 10
 MAX_CLIENT_BUFFER = 256 * 1024
+SLEEP_SECONDS = 15                     # this much sleep between two ticks ends a game session
 
 Authorizer = Callable[[int, int, int], bool]
+
+
+def slept_seconds() -> float:
+    """Time the system spent suspended since boot: CLOCK_BOOTTIME counts it, CLOCK_MONOTONIC
+    (the clock of the tick loop) does not."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
 def default_authorize(pid: int, uid: int, gid: int) -> bool:
@@ -64,8 +71,11 @@ class Daemon:
                  find_backend: Callable[[], hardware.Backend | None] | None = None,
                  history: History | None = None, history_path: str | Path | None = None,
                  games: GameWatch | None = None, scan_every: float = SCAN_SECONDS,
-                 power: PowerHold | None = None, sessions: SessionLog | None = None):
+                 power: PowerHold | None = None, sessions: SessionLog | None = None,
+                 slept: Callable[[], float] = slept_seconds):
         self.controller = controller
+        self.slept = slept
+        self._slept: float | None = None
         self.sessions = sessions if sessions is not None else SessionLog()
         self.games = games
         self.power = power
@@ -156,6 +166,10 @@ class Daemon:
             next_at += self.interval
             await asyncio.sleep(max(0.0, next_at - loop.time()))
             self._ticks += 1
+            slept = self.slept()
+            if self._slept is not None and slept - self._slept >= SLEEP_SECONDS:
+                await self._woke_up(slept - self._slept)
+            self._slept = slept
             if (self.controller.backend is None and self.find_backend is not None
                     and self._ticks % BACKEND_RETRY_TICKS == 0):
                 backend = await asyncio.to_thread(self.find_backend)
@@ -173,12 +187,25 @@ class Daemon:
             now = time.time()
             self.history.add(status, now)
             if self.sessions.observe(status, now):
-                session = self.sessions.sessions[0]
-                log.info("Game session saved: %s, %d min", session["name"],
-                         round(session["seconds"] / 60))
-                await self._save_sessions()
+                await self._session_ended()
             self._broadcast(status)
             sdnotify.notify("WATCHDOG=1")
+
+    async def _woke_up(self, seconds: float) -> None:
+        """The laptop slept. The hours asleep are not play: the session ends where it was
+        and a game still running starts a new one."""
+        log.info("Woke up after %d min of sleep", round(seconds / 60))
+        if self.sessions.finish(time.time()):
+            await self._session_ended()
+        if self.games is not None:
+            self.games.resumed()
+            self._next_scan = 0.0          # this tick, so the status carries the new start
+
+    async def _session_ended(self) -> None:
+        session = self.sessions.sessions[0]
+        log.info("Game session saved: %s, %d min", session["name"],
+                 round(session["seconds"] / 60))
+        await self._save_sessions()
 
     async def _save_sessions(self) -> None:
         try:

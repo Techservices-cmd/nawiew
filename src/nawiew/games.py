@@ -348,6 +348,12 @@ class GameWatch:
             self.active = False
             self.reason = self.name = self._since = None
 
+    def resumed(self) -> None:
+        """The laptop slept: a game still running starts a new game mode period now."""
+        if self.active:
+            self._since = self.wall()
+            log.info("Game mode goes on after sleep: %s (%s)", self.name, self.reason)
+
     def info(self) -> dict:
         cooldown = None
         if self.active and not self._found_now:

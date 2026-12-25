@@ -221,6 +221,8 @@ Niczego nigdzie nie wysyła.
 .PP
 Lista sesji pamięta 10 ostatnich sesji trybu gry dłuższych niż 2 minuty.
 Minuta chłodzenia po grze liczy się do najwyższych temperatur, ale nie do czasu gry.
+Gdy laptop zaśnie w trakcie gry, sesja kończy się w chwili uśpienia,
+a gra, która po obudzeniu dalej działa, zaczyna nową.
 .SH UPRAWNIENIA
 Odczyt
 .RB ( status ,

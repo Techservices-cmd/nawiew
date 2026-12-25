@@ -153,7 +153,7 @@ Na czas trybu gry usługa przełącza też profil zasilania na Wydajność, w ka
 
 W aplikacji tryb gry ma własną grupę w ustawieniach (Ctrl+,): co go włącza, co robi z wentylatorami, profil Wydajność i lista programów, z polem do dodawania i przyciskiem kosza przy każdej nazwie. Gdy tryb gry trwa, pod przełącznikiem trybów pojawia się zdanie, na przykład „Tryb gry: Cyberpunk2077. Wentylatory z CoolBoost, profil zasilania Wydajność.”, a po grze odliczanie do końca.
 
-Usługa pamięta 10 ostatnich sesji trybu gry dłuższych niż 2 minuty: nazwę programu, początek, czas gry, najwyższą temperaturę CPU i GPU oraz to, czy włączył się bezpiecznik. Minuta chłodzenia po grze liczy się do temperatur, ale nie do czasu gry. Listę pokazuje `nawiew gra --sesje`, a w aplikacji okno historii (Ctrl+H) pod wykresami. Plik `/var/lib/nawiew/sessions.json` czyta tylko root. Listę czyści `nawiew gra --wyczysc-sesje` albo przycisk „Wyczyść” w oknie historii.
+Usługa pamięta 10 ostatnich sesji trybu gry dłuższych niż 2 minuty: nazwę programu, początek, czas gry, najwyższą temperaturę CPU i GPU oraz to, czy włączył się bezpiecznik. Minuta chłodzenia po grze liczy się do temperatur, ale nie do czasu gry. Gdy laptop zaśnie w trakcie gry, sesja kończy się w chwili uśpienia, a gra, która po obudzeniu dalej działa, zaczyna nową. Listę pokazuje `nawiew gra --sesje`, a w aplikacji okno historii (Ctrl+H) pod wykresami. Plik `/var/lib/nawiew/sessions.json` czyta tylko root. Listę czyści `nawiew gra --wyczysc-sesje` albo przycisk „Wyczyść” w oknie historii.
 
 Tryb gry nie zastępuje GameMode (`gamemoderun %command%` w Steam), który dostraja procesor i priorytety gry. Oba działają razem.
 
